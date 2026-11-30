@@ -57,9 +57,26 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
 - **Your clients** — everyone sees and edits only what they added.
 - **Admin** (`/admin`) — totals, who added what, every client with filters, uploads, CSV export for the mail
   house, mark flagged addresses as checked, admins, and settings (deadline, intro message, department list,
-  close the list). Department is a column, a filter and an overview chart. The "Added by" filter and "Add admin"
-  use the shared Yondr people picker (type a name; it suggests colleagues from the Yondr directory via
-  auth.overyondrdev.com, so the CSP allows that host for scripts and fetches).
+  close the list). Department is a column, a filter and an overview chart. "Add admin" uses the shared Yondr people
+  picker (type a name; it suggests colleagues from the Yondr directory via auth.overyondrdev.com, so the CSP allows
+  that host for scripts and fetches).
+- **Admin filters** (*All clients*, logic in `public/admin-filters.js`, client-side over the full list the page
+  already loads): search, **Needs verification (N)**, **Added by**, status, department, country, upload. Styled like
+  the Ad Campaigns portal's filter bar (40px controls, custom arrow inside the box, focus ring, wraps at 375px).
+  Filters are kept in the URL (`/admin?added_by=…&verify=1#clients`), so a filtered view can be shared;
+  *Export these* exports exactly what's shown.
+  - **Added by** is a dropdown of the people who actually added clients (with counts, sorted by name). Owner's request,
+    30 Nov 2026: this is a filter over existing data, not a field where someone enters a person, so it isn't the
+    people picker. Names come from the Yondr directory (`auth.overyondrdev.com/api/people/lookup`); the email is shown
+    if the directory doesn't know the person. Picking someone shows their name, an **Email <name>** link (mailto to
+    that staff member only; the body lists the flagged recipients' names and towns, never client emails) and
+    *Copy this list* (plain-text addresses and check issues).
+  - **Needs verification** = status `needs_review`: the address check flagged the address (street or postal code
+    not found, or a correction was suggested and the person kept what they typed) and no admin has marked it as
+    checked yet (*Mark address as checked* sets `reviewed`). "Basic check passed" (`unverified`) counts as ready, as
+    on the overview. No new data: derived from the stored status. With nobody picked, it also lists each person with
+    addresses to confirm (count, *Show*, *Email*). The API has the same rule: `verify=1` on `/api/clients` and
+    `/api/admin/export.csv`.
 
 ## Address checking (`src/address.js`)
 1. Built-in rules always run: required fields, postal-code formats (US, CA, UK, MX and ~25 more), US state/ZIP

@@ -1,8 +1,10 @@
 // Card team admin: everyone's clients and who added them, contributors, uploads, export, access and settings.
+import { emptyFilters, filtersFromQuery, filtersToQuery, applyFilters, needsVerification, uploaders, personName, confirmMailto, addressListText } from './admin-filters.js';
 import { providerText, api, esc, $, $$, addressHtml, addressLines, statusPill, STATUS, ICONS, toast, confirmBox, clientSheet, relTime, longDate, shortDate, countryName, diffHtml } from './shared.js';
 
 const root = $('[data-root]');
-const state = { me: null, tab: 'overview', ov: null, items: [], filters: { q: '', added_by: '', status: '', country: '', upload: '', department: '' } };
+// Filters live in the URL query (?added_by=…&verify=1#clients) so the card team can share a filtered view.
+const state = { me: null, tab: 'overview', ov: null, items: [], names: {}, filters: filtersFromQuery(location.search) };
 
 async function boot() {
   const me = await api('me');
@@ -43,14 +45,33 @@ async function refresh() {
   const [ov, list] = await Promise.all([api('admin/overview'), api('clients?scope=all')]);
   state.ov = ov.data;
   state.items = list.data.items || [];
+  await loadNames([...new Set(state.items.map((c) => c.added_by))]);
   const t = state.ov.totals || {};
   $('[data-head-sub]').textContent = t.total ? `${t.total} clients from ${t.contributors} colleague${t.contributors === 1 ? '' : 's'}${t.needs_review ? ` · ${t.needs_review} need a look` : ''}` : 'Nothing added yet. Share cards.overyondrdev.com with the team.';
   view();
 }
 
+// Names for the people who added clients, from the Yondr directory (auth.overyondrdev.com, same source as the
+// people picker). Best effort: if it's slow or unavailable, emails are shown instead.
+async function loadNames(emails) {
+  const want = emails.filter((e) => !(e in state.names));
+  if (!want.length) return;
+  const get = async (batch) => {
+    const r = await fetch('https://auth.overyondrdev.com/api/people/lookup?emails=' + encodeURIComponent(batch.join(',')), { credentials: 'include', headers: { accept: 'application/json' } });
+    if (!r.ok) return;
+    for (const p of (await r.json()).people || []) if (p.email && p.name) state.names[p.email.toLowerCase()] = p.name;
+  };
+  const batches = [];
+  for (let i = 0; i < want.length; i += 100) batches.push(get(want.slice(i, i + 100)).catch(() => {}));
+  await Promise.race([Promise.all(batches), new Promise((r) => setTimeout(r, 2000))]);
+  for (const e of want) if (!(e in state.names)) state.names[e] = '';
+}
+const nameOf = (email) => personName(email, state.names);
+const syncUrl = () => history.replaceState(null, '', location.pathname + (state.tab === 'clients' ? filtersToQuery(state.filters) : '') + '#' + state.tab);
+
 function view() {
   $$('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
-  history.replaceState(null, '', '#' + state.tab);
+  syncUrl();
   const v = $('[data-view]');
   ({ overview, clients, people, access, settings })[state.tab](v);
 }
@@ -72,7 +93,7 @@ function overview(v) {
     <div class="split split-3">
       <div class="panel"><h3>Who has added clients</h3>
         ${state.ov.contributors.length ? `<div class="bars">${state.ov.contributors.map((c) => `
-          <div class="bar"><button type="button" data-person="${esc(c.added_by)}" title="${esc(c.added_by)}">${esc(c.added_by)}</button>
+          <div class="bar"><button type="button" data-person="${esc(c.added_by)}" title="${esc(c.added_by)}">${esc(nameOf(c.added_by))}</button>
             <span class="track"><i style="width:${(c.total / max) * 100}%"></i></span><b>${c.total}</b></div>`).join('')}</div>` : '<p class="sub">No one yet.</p>'}
       </div>
       <div class="panel"><h3>By department</h3>
@@ -90,67 +111,104 @@ function overview(v) {
 }
 
 // ------------------------------------------------------------------ all clients
-function filtered() {
-  const f = state.filters;
-  const q = f.q.toLowerCase();
-  return state.items.filter((c) => (!f.added_by || c.added_by === f.added_by) && (!f.status || c.status === f.status)
-    && (!f.country || c.country === f.country) && (!f.upload || String(c.upload_id) === f.upload)
-    && (!f.department || (f.department === 'Not set' ? !c.department : c.department === f.department))
-    && (!q || [c.name, c.company, c.title, c.line1, c.city, c.region, c.postal_code, c.added_by, c.email, c.department].join(' ').toLowerCase().includes(q)));
-}
+// Filter bar: same structure as the Ad Campaigns portal's toolbar (search pill + chip row, then a row of selects with
+// a custom arrow inside the box), in this app's colours. Logic lives in admin-filters.js.
+const filtered = () => applyFilters(state.items, state.filters);
 function exportHref() {
-  const p = new URLSearchParams();
-  for (const [k, val] of Object.entries(state.filters)) if (val) p.set(k, val);
-  return '/api/admin/export.csv' + (p.toString() ? '?' + p : '');
+  return '/api/admin/export.csv' + filtersToQuery(state.filters);
 }
+const opt = (value, label, current) => `<option value="${esc(value)}" ${value === current ? 'selected' : ''}>${esc(label)}</option>`;
 function clients(v) {
   const f = state.filters;
   const countries = [...new Set(state.items.map((c) => c.country))].sort();
   const depts = [...new Set(state.items.map((c) => c.department || 'Not set'))].sort();
   const uploads = state.ov.uploads || [];
+  const people = uploaders(state.items, state.names);
+  // A link to someone who no longer has clients still shows them as an option, so the select never lies.
+  if (f.added_by && !people.some((p) => p.email === f.added_by)) people.push({ email: f.added_by, name: nameOf(f.added_by), total: 0, needs: 0 });
   v.innerHTML = `
-    <div class="filters">
-      <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <span class="sr">Search</span><input type="search" placeholder="Search everything" value="${esc(f.q)}" data-f="q" /></label>
-      <label class="added-by"><span class="sr">Added by</span><input type="email" data-people data-f="added_by" placeholder="Added by anyone" value="${esc(f.added_by)}" autocomplete="off" /></label>
-      <select data-f="status" aria-label="Address status"><option value="">Any status</option>${Object.entries(STATUS).map(([k, s]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
-      <select data-f="department" aria-label="Department"><option value="">All departments</option>${depts.map((x) => `<option ${x === f.department ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <select data-f="country" aria-label="Country"><option value="">All countries</option>${countries.map((c) => `<option value="${c}" ${c === f.country ? 'selected' : ''}>${esc(countryName(c))}</option>`).join('')}</select>
-      ${uploads.length ? `<select data-f="upload" aria-label="Upload"><option value="">Any upload</option>${uploads.map((u) => `<option value="${u.id}" ${String(u.id) === f.upload ? 'selected' : ''}>${esc(u.filename || 'Upload')} · ${esc(u.added_by.split('@')[0])} · ${esc(shortDate(u.created_at))}</option>`).join('')}</select>` : ''}
-      <span class="grow" style="flex:1"></span>
-      <a class="btn btn-sm" href="${esc(exportHref())}" download data-export-filtered>Export these</a>
+    <div class="filters" role="search" aria-label="Filter clients">
+      <div class="f-row">
+        <label class="f-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr">Search</span><input type="search" placeholder="Search everything" value="${esc(f.q)}" data-f="q" /></label>
+        <button type="button" class="chip f-verify" data-verify aria-pressed="${f.verify === '1'}" title="Addresses the check flagged that nobody has confirmed yet">${ICONS.warn}<span>Needs verification</span><i data-verify-count></i></button>
+        <span class="grow"></span>
+        <a class="btn btn-sm" href="${esc(exportHref())}" download data-export-filtered>Export these</a>
+      </div>
+      <div class="f-row">
+        <select data-f="added_by" aria-label="Added by">${opt('', 'Added by anyone', f.added_by)}${people.map((p) => opt(p.email, `${p.name} (${p.total})`, f.added_by)).join('')}</select>
+        <select data-f="status" aria-label="Address status">${opt('', 'Any status', f.status)}${Object.entries(STATUS).map(([k, s]) => opt(k, s.label, f.status)).join('')}</select>
+        <select data-f="department" aria-label="Department">${opt('', 'All departments', f.department)}${depts.map((x) => opt(x, x, f.department)).join('')}</select>
+        <select data-f="country" aria-label="Country">${opt('', 'All countries', f.country)}${countries.map((c) => opt(c, countryName(c), f.country)).join('')}</select>
+        ${uploads.length ? `<select data-f="upload" aria-label="Upload">${opt('', 'Any upload', f.upload)}${uploads.map((u) => opt(String(u.id), `${u.filename || 'Upload'} · ${nameOf(u.added_by)} · ${shortDate(u.created_at)}`, f.upload)).join('')}</select>` : ''}
+        <button type="button" class="linkbtn" data-clear hidden>Clear filters</button>
+      </div>
     </div>
+    <div data-contact></div>
     <div data-table></div>`;
-  const apply = (key, value) => {
-    state.filters[key] = value;
-    $('[data-export-filtered]', v).href = exportHref();
-    table();
-  };
-  $$('[data-f]', v).forEach((el) => {
-    // "Added by" uses the shared Yondr people picker: filter once a person is picked (or a full email is typed and
-    // the field loses focus), not on every keystroke; clearing the field shows everyone again.
-    if (el.dataset.f === 'added_by') {
-      el.addEventListener('change', () => apply('added_by', el.value.trim().toLowerCase()));
-      el.addEventListener('input', () => { if (!el.value.trim() && state.filters.added_by) apply('added_by', ''); });
-      return;
-    }
-    el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => apply(el.dataset.f, el.value));
-  });
+  $$('[data-f]', v).forEach((el) => el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => { state.filters[el.dataset.f] = el.value; update(); }));
+  update();
+}
+// Everything that depends on the filters, without rebuilding the bar (keeps focus and typing in place).
+function update() {
+  const f = state.filters;
+  const v = $('[data-view]');
+  syncUrl();
+  $('[data-export-filtered]', v).href = exportHref();
+  $('[data-verify]', v).setAttribute('aria-pressed', String(f.verify === '1'));
+  $('[data-verify-count]', v).textContent = applyFilters(state.items, f, 'verify').filter(needsVerification).length;
+  $('[data-clear]', v).hidden = !Object.values(f).some(Boolean);
+  contact();
   table();
+}
+// The selected uploader, with an email link; or, for "Needs verification" across everyone, who has addresses to confirm.
+function contact() {
+  const f = state.filters;
+  const box = $('[data-contact]');
+  if (f.added_by) {
+    const mine = state.items.filter((c) => c.added_by === f.added_by);
+    const flagged = mine.filter(needsVerification);
+    const name = nameOf(f.added_by);
+    const first = name === f.added_by ? f.added_by.split('@')[0] : name.split(/\s+/)[0];
+    box.innerHTML = `<div class="contact">
+      <div class="contact-who"><b>${esc(name)}</b><span>${name === f.added_by ? '' : esc(f.added_by) + ' · '}${mine.length} client${mine.length === 1 ? '' : 's'} · ${flagged.length ? `<strong>${flagged.length} need${flagged.length === 1 ? 's' : ''} verification</strong>` : 'nothing to verify'}</span></div>
+      <div class="contact-actions">
+        <a class="btn btn-sm btn-primary" href="${esc(confirmMailto({ email: f.added_by, name }, flagged))}">Email ${esc(first)}</a>
+        ${flagged.length && f.verify !== '1' ? `<button type="button" class="btn btn-sm" data-verify-on>Show the ${flagged.length} to verify</button>` : ''}
+        <button type="button" class="btn btn-sm" data-copy>Copy this list</button>
+      </div></div>`;
+    return;
+  }
+  if (f.verify === '1') {
+    const who = uploaders(applyFilters(state.items, f, 'added_by'), state.names).filter((p) => p.needs);
+    box.innerHTML = who.length ? `<div class="contact contact-list"><h3>Who needs to confirm addresses</h3>
+      <ul>${who.map((p) => `<li><span class="contact-who"><b>${esc(p.name)}</b>${p.name === p.email ? '' : `<span>${esc(p.email)}</span>`}</span>
+        <span class="count">${p.needs} to verify</span>
+        <span class="contact-actions"><button type="button" class="btn btn-sm" data-pick="${esc(p.email)}" aria-label="Show ${esc(p.name)}’s addresses to verify">Show</button>
+        <a class="btn btn-sm" href="${esc(confirmMailto(p, state.items.filter((c) => c.added_by === p.email && needsVerification(c))))}" aria-label="Email ${esc(p.name)}">Email</a></span></li>`).join('')}</ul>
+      <button type="button" class="btn btn-text btn-sm" data-copy>Copy all ${filtered().length} as text</button></div>` : '';
+    return;
+  }
+  box.innerHTML = '';
+}
+async function copyList() {
+  const list = filtered();
+  try { await navigator.clipboard.writeText(addressListText(list, addressLines)); toast(`Copied ${list.length} address${list.length === 1 ? '' : 'es'}`); }
+  catch { toast('Couldn’t copy. Use “Export these” instead.', { bad: true }); }
 }
 function table() {
   const list = filtered();
   const box = $('[data-table]');
-  if (!list.length) { box.innerHTML = `<div class="empty"><h3>${state.items.length ? 'No matches' : 'No clients yet'}</h3><p>${state.items.length ? 'Try clearing a filter.' : 'Once colleagues add clients, they’ll appear here.'}</p></div>`; return; }
-  box.innerHTML = `<p class="sub" style="margin:0 0 10px">${list.length} client${list.length === 1 ? '' : 's'}</p>
+  if (!list.length) { box.innerHTML = `<div class="empty"><h3>${state.items.length ? (state.filters.verify === '1' ? 'Nothing to verify' : 'No matches') : 'No clients yet'}</h3><p>${state.items.length ? (state.filters.verify === '1' ? 'Every address matching these filters has passed the check or been confirmed.' : 'Try clearing a filter.') : 'Once colleagues add clients, they’ll appear here.'}</p></div>`; return; }
+  box.innerHTML = `<p class="sub" style="margin:0 0 10px" role="status">${list.length} client${list.length === 1 ? '' : 's'}</p>
     <div class="table-wrap"><table>
       <thead><tr><th>Recipient</th><th>Address</th><th>Status</th><th>Department</th><th>Added by</th><th>Added</th></tr></thead>
       <tbody>${list.map((c) => `<tr data-id="${c.id}" tabindex="0">
         <td><b>${esc(c.name)}</b>${c.company || c.title ? `<div class="muted">${esc([c.title, c.company].filter(Boolean).join(', '))}</div>` : ''}${c.notes ? `<div class="muted" title="${esc(c.notes)}">📝 ${esc(c.notes.slice(0, 60))}${c.notes.length > 60 ? '…' : ''}</div>` : ''}</td>
-        <td class="addr">${esc(addressLines(c).join(', '))}</td>
+        <td class="addr">${esc(addressLines(c).join(', '))}${needsVerification(c) && (c.verification?.issues || []).length ? `<div class="muted">${esc(c.verification.issues[0].message)}</div>` : ''}</td>
         <td>${statusPill(c.status)}${c.kept_as_entered ? '<div class="muted" style="margin-top:4px">Kept as entered</div>' : ''}</td>
         <td>${c.department ? esc(c.department) : '<span class="muted">Not set</span>'}</td>
-        <td>${esc(c.added_by)}${c.source === 'bulk' ? '<div class="muted">From an upload</div>' : ''}</td>
+        <td>${esc(nameOf(c.added_by))}${nameOf(c.added_by) !== c.added_by ? `<div class="muted">${esc(c.added_by)}</div>` : ''}${c.source === 'bulk' ? '<div class="muted">From an upload</div>' : ''}</td>
         <td><span title="${esc(longDate(c.created_at))}">${esc(shortDate(c.created_at))}</span></td>
       </tr>`).join('')}</tbody></table></div>`;
 }
@@ -207,7 +265,7 @@ function people(v) {
     <div class="split">
       <div class="panel"><h3>Colleagues</h3>
         ${list.length ? `<div class="table-wrap" style="box-shadow:none"><table><thead><tr><th>Who</th><th>Clients</th><th>Need a look</th><th>Last added</th></tr></thead>
-          <tbody>${list.map((p) => `<tr data-person-row="${esc(p.added_by)}" tabindex="0"><td><b>${esc(p.added_by)}</b>${p.bulk ? `<div class="muted">${p.bulk} from uploads</div>` : ''}</td>
+          <tbody>${list.map((p) => `<tr data-person-row="${esc(p.added_by)}" tabindex="0"><td><b>${esc(nameOf(p.added_by))}</b>${nameOf(p.added_by) !== p.added_by ? `<div class="muted">${esc(p.added_by)}</div>` : ''}${p.bulk ? `<div class="muted">${p.bulk} from uploads</div>` : ''}</td>
           <td>${p.total}</td><td>${p.needs_review ? `<span class="status s-needs_review">${p.needs_review}</span>` : '–'}</td><td>${esc(relTime(p.last_at))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">No one has added clients yet.</p>'}
       </div>
       <div class="panel"><h3>Uploads</h3>
@@ -267,9 +325,14 @@ document.addEventListener('click', async (e) => {
   if (t.dataset.tab) { state.tab = t.dataset.tab; view(); }
   else if (t.dataset.id) openClient(+t.dataset.id);
   else if (t.dataset.person || t.dataset.personRow) { state.filters = { ...state.filters, added_by: t.dataset.person || t.dataset.personRow, status: '', upload: '' }; state.tab = 'clients'; view(); }
-  else if (t.dataset.dept) { state.filters = { q: '', added_by: '', status: '', country: '', upload: '', department: t.dataset.dept }; state.tab = 'clients'; view(); }
-  else if (t.dataset.uploadView) { state.filters = { q: '', added_by: '', status: '', country: '', department: '', upload: t.dataset.uploadView }; state.tab = 'clients'; view(); }
-  else if (t.matches('[data-goto-review]')) { state.filters = { q: '', added_by: '', status: 'needs_review', country: '', department: '', upload: '' }; state.tab = 'clients'; view(); }
+  else if (t.dataset.dept) { state.filters = { ...emptyFilters(), department: t.dataset.dept }; state.tab = 'clients'; view(); }
+  else if (t.dataset.uploadView) { state.filters = { ...emptyFilters(), upload: t.dataset.uploadView }; state.tab = 'clients'; view(); }
+  else if (t.matches('[data-goto-review]')) { state.filters = { ...emptyFilters(), verify: '1' }; state.tab = 'clients'; view(); }
+  else if (t.matches('[data-verify]')) { state.filters.verify = state.filters.verify === '1' ? '' : '1'; update(); }
+  else if (t.matches('[data-verify-on]')) { state.filters.verify = '1'; update(); $('[data-verify]').focus(); }
+  else if (t.dataset.pick) { state.filters.added_by = t.dataset.pick; $('[data-f="added_by"]').value = t.dataset.pick; update(); $('[data-f="added_by"]').focus(); }
+  else if (t.matches('[data-clear]')) { state.filters = emptyFilters(); clients($('[data-view]')); $('[data-f="q"]').focus(); }
+  else if (t.matches('[data-copy]')) copyList();
   else if (t.dataset.rmAdmin) {
     const ok = await confirmBox({ title: 'Remove admin?', body: `${esc(t.dataset.rmAdmin)} will no longer see the admin page.`, ok: 'Remove' });
     if (!ok) return;
