@@ -1,4 +1,4 @@
-// JSON API at /api/*. Identity = Cloudflare Access email (auth.js). Data in D1 (env.DB).
+// JSON API at /api/*. Identity = the Yondr Google sign-in (auth.js). Data in D1 (env.DB).
 import { ensureSchema } from './schema.js';
 import { currentUser, roleOf } from './auth.js';
 import { verifyMany, verifyAddress, cleanAddress, norm, FIELDS } from './address.js';
@@ -247,9 +247,9 @@ async function overview(env) {
 
 // ------------------------------------------------------------------ router
 export async function handleApi(request, env, path) {
-  if (!env.DB) return err(503, 'Database not configured');
   const user = await currentUser(request, env);
   if (!user) return err(401, 'Please sign in with your Yondr email.');
+  if (!env.DB) return err(503, 'Database not configured');
   await ensureSchema(env.DB);
   const role = await roleOf(env.DB, user.email);
   const isAdmin = !!role;
@@ -258,7 +258,7 @@ export async function handleApi(request, env, path) {
   const parts = path.split('/').filter(Boolean);
 
   if (m !== 'GET' && m !== 'HEAD') {
-    // Same-origin JSON only (Access cookies would otherwise ride along on cross-site form posts).
+    // Same-origin JSON only (the sign-in cookie would otherwise ride along on cross-site form posts).
     const origin = request.headers.get('origin');
     if (origin && new URL(origin).host !== url.host) return err(403, 'Cross-origin request blocked');
     const s = await settings(env.DB);

@@ -59,6 +59,7 @@ export const SCHEMA = [
     tutorial_done_at TEXT,              -- set when the person finishes or skips the first-visit tour
     department TEXT                     -- last department they picked (pre-fills the form)
   )`,
+  // login_codes and sessions belonged to the removed email-code sign-in. Unused now; kept (data is additive-only).
   `CREATE TABLE IF NOT EXISTS login_codes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL,

@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verifySession, SESSION_ISSUER, SESSION_AUDIENCE } from '../src/yondr-session.js';
-import { validEmail } from '../src/signin.js';
 
 const b64u = (bytes) => Buffer.from(bytes).toString('base64url');
 const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -33,8 +32,3 @@ test('expired, wrong-audience, wrong-domain, wrong-key or tampered tokens are re
   assert.equal(await verifySession('', env), null);
 });
 
-test('only @overyondr.com addresses can request a sign-in code', () => {
-  assert.ok(validEmail('jane.smith@overyondr.com'));
-  assert.ok(!validEmail('jane@overyondr.com.evil.com'));
-  assert.ok(!validEmail('jane@gmail.com'));
-});
