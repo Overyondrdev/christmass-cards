@@ -16,7 +16,7 @@ async function boot() {
   }
   if (me.data.via !== 'dev') {
     const b = $('[data-signout]'); b.hidden = false;
-    b.onclick = async () => { await fetch('/api/signin/logout', { method: 'POST' }).catch(() => {}); location.href = me.data.via === 'access' ? '/cdn-cgi/access/logout' : '/signin'; };
+    b.onclick = () => { location.href = 'https://auth.overyondrdev.com/logout?return=' + encodeURIComponent(location.origin + '/admin'); };
   }
   const fromHash = location.hash.slice(1);
   if (['overview', 'clients', 'people', 'access', 'settings'].includes(fromHash)) state.tab = fromHash;

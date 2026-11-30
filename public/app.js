@@ -463,9 +463,9 @@ function setupSignout(via) {
   const b = $('[data-signout]');
   if (via === 'dev') return;
   b.hidden = false;
-  b.onclick = async () => {
-    await fetch('/api/signin/logout', { method: 'POST' }).catch(() => {});
-    location.href = via === 'access' ? '/cdn-cgi/access/logout' : '/signin';
+  b.onclick = () => {
+    // Ends the Yondr sign-in on every overyondrdev.com site, then back here (which asks to sign in again).
+    location.href = 'https://auth.overyondrdev.com/logout?return=' + encodeURIComponent(location.origin + '/');
   };
 }
 

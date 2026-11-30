@@ -19,15 +19,18 @@ repo is now the only source.
 Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (see `src/schema.js`).
 
 ## Sign-in (`src/index.js`, `src/auth.js`, `src/yondr-session.js`)
-- Every page that needs a person sends them to `/auth`. If they aren't signed in, `/auth` sends them to the shared
-  Yondr Google sign-in at **auth.overyondrdev.com**, which returns them with the `yondr_session` cookie
-  (`.overyondrdev.com`, ES256-signed). `/auth` then starts the app's own 30-day session cookie.
-- `src/yondr-session.js` verifies that cookie with the public key in `YONDR_AUTH_PUBLIC_JWK` (safe to commit). It
-  **must stay identical** to `auth/src/session.js` in overyondr-website-v1; CI checks this on every run and weekly.
-- Cloudflare Access: both Access applications for this host (`cards.overyondrdev.com` and
-  `cards.overyondrdev.com/auth`) are **Bypass**; the app does its own checks. `src/auth.js` still accepts an Access
-  token (`ACCESS_AUD`) and `src/signin.js` still has an email-code sign-in, as fallbacks that are not used today.
+- The shared Yondr Google sign-in at **auth.overyondrdev.com** is the **only** way in. Signed-out visitors to a page
+  go to `/auth`, which sends them to the Yondr sign-in; it returns them with the `yondr_session` cookie
+  (`.overyondrdev.com`, ES256-signed) and `/auth` then takes them on to the page they wanted. Signed-out API calls get
+  `401`. *Sign out* uses `auth.overyondrdev.com/logout` (signs out of every overyondrdev.com site).
+- `src/yondr-session.js` verifies that cookie on every request with the public key in `YONDR_AUTH_PUBLIC_JWK` (safe to
+  commit). It **must stay identical** to `auth/src/session.js` in overyondr-website-v1; CI checks this on every run
+  and weekly.
 - Only `@overyondr.com` accounts are accepted (`ALLOWED_EMAIL_DOMAINS`).
+- Cloudflare Access is **Bypass** for this host and is not trusted: the app ignores Access tokens. The old email
+  one-time-code sign-in and the app's own 30-day session cookie were removed in November 2026; `/signin` only
+  redirects to `/auth` so old links work. Their D1 tables (`login_codes`, `sessions`) are left unused (data is
+  additive-only).
 
 ## What it does
 - **First-visit guide**: three short steps (welcome, how to add clients, then a choice to download the address
@@ -98,12 +101,11 @@ npx wrangler d1 execute yondr-christmas-cards --local --command \
 ## Files
 | Path | What |
 | --- | --- |
-| `src/index.js` | Worker entry: `/auth`, `/api/*`, and the bundled pages in `public/` |
+| `src/index.js` | Worker entry: sign-in redirects (`/auth`, old `/signin`), `/api/*`, and the bundled pages in `public/` |
 | `src/api.js` | JSON API (clients, bulk check/save, admin) |
 | `src/address.js` | Address rules, Census / OpenStreetMap lookups, optional Google |
-| `src/auth.js` | Who is signed in (Yondr session, then fallbacks) |
+| `src/auth.js` | Who is signed in (the Yondr session; `DEV_EMAIL` locally) |
 | `src/yondr-session.js` | Shared Yondr sign-in cookie check (copy of the auth service's `session.js`) |
-| `src/signin.js` | App session cookie, plus the unused email-code fallback |
 | `src/schema.js` / `schema.sql` | D1 tables (applied automatically) |
 | `public/` | Pages, scripts, styles, fonts, brand files and the address spreadsheet (bundled by `scripts/bundle.mjs`) |
 | `scripts/make-template.py` | Rebuilds `public/yondr-christmas-card-list.xlsx` (needs openpyxl) |
