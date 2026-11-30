@@ -177,13 +177,15 @@ async function saveBatch(req, env, user) {
 }
 
 // ------------------------------------------------------------------ lists
-function listQuery(q, user, isAdmin) {
+export function listQuery(q, user, isAdmin) {
   const where = [];
   const args = [];
   if (!(isAdmin && q.get('scope') === 'all')) { where.push('added_by = ?'); args.push(user.email); }
   else if (q.get('added_by')) { where.push('added_by = ?'); args.push(q.get('added_by').toLowerCase()); }
   const st = (q.get('status') || '').split(',').filter((s) => STATUSES.includes(s));
   if (st.length) { where.push(`status IN (${st.map(() => '?').join(',')})`); args.push(...st); }
+  // "Needs verification" (public/admin-filters.js needsVerification): flagged by the address check, not yet checked.
+  if (q.get('verify') === '1') where.push("status = 'needs_review'");
   if (q.get('country')) { where.push('country = ?'); args.push(q.get('country').toUpperCase()); }
   if (q.get('department') === 'Not set') where.push("(department IS NULL OR department = '')");
   else if (q.get('department')) { where.push('department = ?'); args.push(q.get('department')); }
