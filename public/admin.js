@@ -1,6 +1,6 @@
 // Card team admin: everyone's clients and who added them, contributors, uploads, export, access and settings.
-import { emptyFilters, filtersFromQuery, filtersToQuery, applyFilters, needsVerification, uploaders, personName, confirmMailto, addressListText } from './admin-filters.js';
-import { providerText, api, esc, $, $$, addressHtml, addressLines, statusPill, STATUS, ICONS, toast, confirmBox, clientSheet, relTime, longDate, shortDate, countryName, diffHtml } from './shared.js';
+import { emptyFilters, filtersFromQuery, filtersToQuery, applyFilters, needsVerification, uploaders, personName, verifyMessage, addressListText } from './admin-filters.js';
+import { makeDialog, providerText, api, esc, $, $$, addressHtml, addressLines, statusPill, STATUS, ICONS, toast, confirmBox, clientSheet, relTime, longDate, shortDate, countryName, diffHtml } from './shared.js';
 
 const root = $('[data-root]');
 // Filters live in the URL query (?added_by=…&verify=1#clients) so the card team can share a filtered view.
@@ -173,7 +173,7 @@ function contact() {
     box.innerHTML = `<div class="contact">
       <div class="contact-who"><b>${esc(name)}</b><span>${name === f.added_by ? '' : esc(f.added_by) + ' · '}${mine.length} client${mine.length === 1 ? '' : 's'} · ${flagged.length ? `<strong>${flagged.length} need${flagged.length === 1 ? 's' : ''} verification</strong>` : 'nothing to verify'}</span></div>
       <div class="contact-actions">
-        <a class="btn btn-sm btn-primary" href="${esc(confirmMailto({ email: f.added_by, name }, flagged))}">Email ${esc(first)}</a>
+        ${flagged.length ? `<button type="button" class="btn btn-sm btn-primary" data-message="${esc(f.added_by)}" aria-haspopup="dialog">Email ${esc(first)}</button>` : ''}
         ${flagged.length && f.verify !== '1' ? `<button type="button" class="btn btn-sm" data-verify-on>Show the ${flagged.length} to verify</button>` : ''}
         <button type="button" class="btn btn-sm" data-copy>Copy this list</button>
       </div></div>`;
@@ -185,16 +185,56 @@ function contact() {
       <ul>${who.map((p) => `<li><span class="contact-who"><b>${esc(p.name)}</b>${p.name === p.email ? '' : `<span>${esc(p.email)}</span>`}</span>
         <span class="count">${p.needs} to verify</span>
         <span class="contact-actions"><button type="button" class="btn btn-sm" data-pick="${esc(p.email)}" aria-label="Show ${esc(p.name)}’s addresses to verify">Show</button>
-        <a class="btn btn-sm" href="${esc(confirmMailto(p, state.items.filter((c) => c.added_by === p.email && needsVerification(c))))}" aria-label="Email ${esc(p.name)}">Email</a></span></li>`).join('')}</ul>
+        <button type="button" class="btn btn-sm" data-message="${esc(p.email)}" aria-haspopup="dialog" aria-label="Email ${esc(p.name)}">Email</button></span></li>`).join('')}</ul>
       <button type="button" class="btn btn-text btn-sm" data-copy>Copy all ${filtered().length} as text</button></div>` : '';
     return;
   }
   box.innerHTML = '';
 }
-async function copyList() {
+async function copyText(text, done) {
+  try { await navigator.clipboard.writeText(text); toast(done); return true; }
+  catch { toast('Couldn’t copy. Select the text and copy it instead.', { bad: true }); return false; }
+}
+function copyList() {
   const list = filtered();
-  try { await navigator.clipboard.writeText(addressListText(list, addressLines)); toast(`Copied ${list.length} address${list.length === 1 ? '' : 'es'}`); }
-  catch { toast('Couldn’t copy. Use “Export these” instead.', { bad: true }); }
+  copyText(addressListText(list, addressLines), `Copied ${list.length} address${list.length === 1 ? '' : 'es'}`);
+}
+// A ready-to-send message to the colleague about their flagged addresses. Nothing is sent from here (no mailto):
+// the admin copies it and sends it by email, Slack or Teams. Native modal <dialog>: Esc closes, the rest of the page
+// is inert while it's open, and focus goes back to the button that opened it.
+function openMessage(email, opener) {
+  const flagged = state.items.filter((c) => c.added_by === email && needsVerification(c));
+  const name = nameOf(email);
+  const m = verifyMessage({ person: { email, name }, flagged, lines: addressLines, settings: state.me.settings });
+  const d = makeDialog('modal msg', `
+    <div class="d-head"><div><h2 id="msg-title">Message to ${esc(name === email ? email.split('@')[0] : name)}</h2>
+      <p>Ready to send by email, Slack or Teams. Nothing is sent from here.</p></div>
+      <button class="icon-btn" type="button" data-msg-close aria-label="Close">${ICONS.close}</button></div>
+    <div class="d-body">
+      <dl class="msg-meta">
+        <div><dt>Send to</dt><dd><span class="msg-email">${esc(email)}</span><button class="btn btn-sm" type="button" data-msg-copy="email" aria-label="Copy email address ${esc(email)}">Copy</button></dd></div>
+        <div><dt>Subject</dt><dd>${esc(m.subject)}</dd></div>
+      </dl>
+      <div class="msg-text" tabindex="0" role="region" aria-label="Message">${esc(m.body)}</div>
+    </div>
+    <div class="d-foot"><span class="grow">${flagged.length} address${flagged.length === 1 ? '' : 'es'} to confirm</span>
+      <button class="btn" type="button" data-msg-copy="list">Copy as list only</button>
+      <button class="btn btn-primary" type="button" data-msg-copy="message">Copy message</button></div>`);
+  d.setAttribute('aria-labelledby', 'msg-title');
+  d.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.matches('[data-msg-close]')) d.close();
+    else if (b.dataset.msgCopy === 'email') copyText(email, 'Email address copied');
+    else if (b.dataset.msgCopy === 'list') copyText(m.list, 'List copied');
+    else if (b.dataset.msgCopy === 'message') copyText(m.text, 'Message copied, with its subject line');
+  });
+  d.addEventListener('close', () => {
+    const back = opener && opener.isConnected ? opener : $('[data-f="added_by"]');
+    if (back) back.focus();
+  });
+  d.showModal();
+  $('[data-msg-copy="message"]', d).focus();
 }
 function table() {
   const list = filtered();
@@ -333,6 +373,7 @@ document.addEventListener('click', async (e) => {
   else if (t.dataset.pick) { state.filters.added_by = t.dataset.pick; $('[data-f="added_by"]').value = t.dataset.pick; update(); $('[data-f="added_by"]').focus(); }
   else if (t.matches('[data-clear]')) { state.filters = emptyFilters(); clients($('[data-view]')); $('[data-f="q"]').focus(); }
   else if (t.matches('[data-copy]')) copyList();
+  else if (t.dataset.message) openMessage(t.dataset.message, t);
   else if (t.dataset.rmAdmin) {
     const ok = await confirmBox({ title: 'Remove admin?', body: `${esc(t.dataset.rmAdmin)} will no longer see the admin page.`, ok: 'Remove' });
     if (!ok) return;

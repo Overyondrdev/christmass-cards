@@ -360,6 +360,17 @@ legend { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transfor
 .contact-list ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; }
 .contact-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--mist); }
 .contact-list .count { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); white-space: nowrap; }
+/* Message to a colleague about their flagged addresses (copied, not sent). */
+.modal.msg { width: min(720px, calc(100vw - 32px)); height: fit-content; }
+.msg-meta { display: grid; gap: 8px; margin: 0 0 16px; font-size: 14px; }
+.msg-meta > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 10px; align-items: center; }
+.msg-meta dt { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--moss); }
+.msg-meta dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; color: var(--forest); font-weight: 600; overflow-wrap: anywhere; }
+.msg-email { overflow-wrap: anywhere; }
+.msg-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; color: var(--ob); background: var(--card);
+  border: 1.5px solid var(--line); border-radius: var(--r-sm); padding: 16px 18px; }
+.msg-text:focus-visible { outline: 0; border-color: var(--forest); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--forest); border-radius: var(--r-sm); }
+.d-head .icon-btn:focus-visible { outline-color: var(--lichen); }
 .table-wrap { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); overflow: auto; box-shadow: var(--shadow); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th { text-align: left; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--moss); padding: 12px 14px; border-bottom: 1.5px solid var(--line); background: #fbfcf8; position: sticky; top: 0; white-space: nowrap; }
@@ -496,6 +507,9 @@ td.addr { min-width: 220px; }
   .filters select { flex: 1 1 calc(50% - 5px); max-width: none; }
   .contact-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .contact-list li .contact-actions { grid-column: 1 / -1; }
+  .modal.msg { width: 100vw; height: 100%; max-height: none; border-radius: 0; }
+  .modal.msg .d-foot .btn { flex: 1 1 100%; }
+  .msg-meta > div { grid-template-columns: 1fr; gap: 4px; }
 }
 @media (max-width: 420px) {
   :root { --top-h: 56px; }
