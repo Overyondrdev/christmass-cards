@@ -67,24 +67,62 @@ export function filtersToQuery(f) {
   return s ? '?' + s : '';
 }
 
+const plural = (n, one, many) => (n === 1 ? one : many);
+
+/** A deadline (YYYY-MM-DD, from the admin settings) as "Friday 12 December 2026". */
+export function deadlineText(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+  const d = new Date(iso + 'T12:00:00Z'); // built by hand so every browser writes it the same way
+  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
+  const month = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()];
+  return `${day} ${d.getUTCDate()} ${month} ${d.getUTCFullYear()}`;
+}
+
+/** Why the check flagged an address, in plain words, from what it stored. */
+export function flagReason(c, lines) {
+  const v = c.verification || {};
+  const issues = (v.issues || []).map((i) => String(i.message || '').trim()).filter(Boolean);
+  if (v.suggestion && (v.changed || []).length) issues.push(`The check suggested this instead: ${lines(v.suggestion).join(', ')}.`);
+  return issues.length ? issues.join(' ') : 'The address check couldn’t confirm this address.';
+}
+
+/** The numbered list of addresses in question: name, organisation, full address as stored, and the reason. */
+export function verifyList(flagged, lines) {
+  return flagged.map((c, i) => [
+    `${i + 1}. ${c.name}${c.company ? ', ' + c.company : ''}`,
+    ...lines(c).map((l) => '   ' + l),
+    `   Why it was flagged: ${flagReason(c, lines)}`,
+  ].join('\n')).join('\n\n');
+}
+
 /**
- * A mailto: link to ask an uploader to confirm their flagged addresses. Staff email only in the "to"; the subject
- * never contains client data; the body lists recipient names and towns (never client emails) so they know which.
+ * A ready-to-send message asking a colleague to confirm or correct their flagged addresses. The admin copies it and
+ * sends it however they like (nothing is sent from the app). Uses only stored facts: the list's deadline from the
+ * settings (only if it's today or later and the list is open). Never includes client email addresses.
+ * Returns { subject, body, list, text } — `text` is "Subject: …", a blank line, then the body.
  */
-export function confirmMailto(person, flagged, appUrl = 'https://cards.overyondrdev.com') {
-  const first = person.name && person.name !== person.email ? person.name.split(/\s+/)[0] : '';
+export function verifyMessage({ person, flagged, lines, settings = {}, today = new Date().toISOString().slice(0, 10), appUrl = 'https://cards.overyondrdev.com' }) {
   const n = flagged.length;
-  const shown = flagged.slice(0, 25).map((c) => `- ${c.name}${c.company ? ', ' + c.company : ''} (${[c.city, c.country].filter(Boolean).join(', ')})`);
-  const more = n > shown.length ? [`- …and ${n - shown.length} more`] : [];
+  const first = person.name && person.name !== person.email ? person.name.trim().split(/\s+/)[0] : '';
+  const subject = `Please confirm ${n === 1 ? 'a Christmas card address' : `${n} Christmas card addresses`}`;
+  const list = verifyList(flagged, lines);
+  const it = plural(n, 'it', 'each one');
+  const due = !settings.closed && settings.deadline && settings.deadline >= today ? deadlineText(settings.deadline) : '';
   const body = [
-    `Hi${first ? ' ' + first : ''},`, '',
-    n ? `The address check flagged ${n === 1 ? 'one of the addresses' : `${n} of the addresses`} you added for the Yondr Christmas cards. Could you check ${n === 1 ? 'it' : 'them'} and correct or confirm ${n === 1 ? 'it' : 'them'}?`
-      : 'A quick question about the addresses you added for the Yondr Christmas cards.',
-    ...(n ? ['', ...shown, ...more] : []), '',
-    `You can see and edit them at ${appUrl} (flagged ones say "Needs a look").`, '', 'Thank you!',
+    `Hi ${first || 'there'},`,
+    '',
+    `The card team is getting the Yondr Christmas cards ready. Our address check couldn’t confirm ${plural(n, 'one of the addresses', `${n} of the addresses`)} you added, and we’d like to make sure every card reaches the right place.`,
+    '',
+    `Could you reply to confirm or correct ${it}?`,
+    '',
+    list,
+    '',
+    ...(due ? [`The list closes on ${due}, so a reply before then would be a great help.`, ''] : []),
+    ...(!settings.closed ? [`If it’s easier, you can also correct ${plural(n, 'it', 'them')} yourself at ${appUrl}, where ${plural(n, 'it’s', 'they’re')} marked “Needs a look”.`, ''] : []),
+    'Thank you!',
+    'The Yondr Christmas card team',
   ].join('\n');
-  const subject = n ? 'Christmas cards: please confirm ' + (n === 1 ? 'an address' : `${n} addresses`) : 'Christmas card addresses';
-  return `mailto:${encodeURIComponent(person.email).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return { subject, body, list, text: `Subject: ${subject}\n\n${body}` };
 }
 
 /** Plain-text list of addresses (for "Copy list"): one block per client, no client emails. */

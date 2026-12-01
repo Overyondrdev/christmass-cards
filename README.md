@@ -68,9 +68,15 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   - **Added by** is a dropdown of the people who actually added clients (with counts, sorted by name). Owner's request,
     30 Nov 2026: this is a filter over existing data, not a field where someone enters a person, so it isn't the
     people picker. Names come from the Yondr directory (`auth.overyondrdev.com/api/people/lookup`); the email is shown
-    if the directory doesn't know the person. Picking someone shows their name, an **Email <name>** link (mailto to
-    that staff member only; the body lists the flagged recipients' names and towns, never client emails) and
-    *Copy this list* (plain-text addresses and check issues).
+    if the directory doesn't know the person. Picking someone shows their name, **Email <name>** and *Copy this list*
+    (plain-text addresses and check issues).
+  - **Email <name>** (and *Email* in the needs-verification summary) opens a ready-to-send message in a dialog; nothing
+    is sent from the app and no email program opens. The message (`verifyMessage` in `public/admin-filters.js`) greets
+    them by first name, says the address check couldn't confirm some of the addresses they added, asks them to reply
+    confirming or correcting each one, lists each address in full, numbered, with the reason it was flagged, and
+    signs off from the Yondr Christmas card team. It mentions the list's deadline only if one is set in Settings, is
+    today or later, and the list is open. Client email addresses are never in it. The dialog shows the colleague's
+    email (with *Copy*), *Copy message* (subject line first, then the body) and *Copy as list only*.
   - **Needs verification** = status `needs_review`: the address check flagged the address (street or postal code
     not found, or a correction was suggested and the person kept what they typed) and no admin has marked it as
     checked yet (*Mark address as checked* sets `reviewed`). "Basic check passed" (`unverified`) counts as ready, as
