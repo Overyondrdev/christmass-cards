@@ -5,13 +5,23 @@
 //   /auth    sends signed-out people to the Yondr sign-in, then back to the page they wanted
 //   /signin  old sign-in link, kept as a redirect to /auth for bookmarks
 //   /api/*   JSON API (src/api.js); 401 when signed out
+//   /closed-preview  the "registration is closed / send the digital card" page (signed in). Once registration
+//            closes (Settings → "Registration closes at", or "Close the list") it is also what / shows; the
+//            add-clients page stays at /list (read-only for staff, full access for admins).
+//   /holiday the public digital card (src/holiday.js): the ONLY paths served without sign-in (plus the old
+//            /holiday-preview testing address, which redirects there). "Retire the digital card" in Settings
+//            turns it into a "this card has ended" page and the staff home into a plain "closed" page; /admin,
+//            the exports and all data are unaffected.
 import { loginUrl } from './yondr-session.js';
 import { handleApi } from './api.js';
 import { currentUser } from './auth.js';
 import FILES from './static.generated.js';
+import { cardFile, serveCard, cardUrl, oldCardRedirect, cardEnded } from './holiday.js';
+import { registrationState } from './api.js';
+import { ensureSchema } from './schema.js';
 
-const PAGES = { '/': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html' };
-const PROTECTED = new Set(['/', '/admin', '/admin/', '/index.html', '/admin.html']);
+const PAGES = { '/': '/index.html', '/list': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html', '/closed-preview': '/closed.html' };
+const PROTECTED = new Set(['/', '/list', '/admin', '/admin/', '/index.html', '/admin.html', '/closed-preview', '/closed.html']);
 const bytes = new Map();
 function serveStatic(request, path) {
   const f = FILES[PAGES[path] || path];
@@ -23,6 +33,12 @@ function serveStatic(request, path) {
   return new Response(request.method === 'HEAD' ? null : bytes.get(f.etag), { headers });
 }
 
+const securityFor = (env) => {
+  // The send-the-card page previews the email, which shows the GIF from the card's public address.
+  let card = '';
+  try { const o = new URL(cardUrl(env)).origin; if (o !== 'https://cards.overyondrdev.com') card = ' ' + o; } catch { /* default */ }
+  return { ...SECURITY, 'Content-Security-Policy': SECURITY['Content-Security-Policy'].replace("img-src 'self' data:", "img-src 'self' data:" + card) };
+};
 const SECURITY = {
   'X-Robots-Tag': 'noindex, nofollow',
   'X-Frame-Options': 'DENY',
@@ -31,18 +47,49 @@ const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://auth.overyondrdev.com; connect-src 'self' https://auth.overyondrdev.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
+let headersFor = SECURITY;
 function withHeaders(res) {
   const out = new Response(res.body, res); // copy: redirect responses have immutable headers
-  for (const [k, v] of Object.entries(SECURITY)) out.headers.set(k, v);
+  for (const [k, v] of Object.entries(headersFor)) out.headers.set(k, v);
   return out;
 }
 
 // Only same-site page paths (e.g. "/admin") are accepted as a return destination.
 const safeNext = (next) => (next && /^\/[a-z]*$/.test(next) ? next : '/');
 
+// "Retire the digital card" (Settings). Any problem reading it = not retired (the card is static and harmless).
+async function cardRetired(env) {
+  if (!env.DB) return false;
+  try {
+    await ensureSchema(env.DB);
+    return (await registrationState(env.DB)).cardRetired;
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
+}
+
+// Closed by the time setting or the "Close the list" switch. Any problem reading it = not closed (current page).
+async function registrationClosed(env) {
+  if (!env.DB) return false;
+  try {
+    await ensureSchema(env.DB);
+    return (await registrationState(env.DB)).registrationClosed;
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // The public digital card: exact paths only (src/holiday.js), static files, its own strict headers.
+    const card = cardFile(url.pathname);
+    if (card) return (await cardRetired(env)) ? cardEnded(request, card) : serveCard(request, env, card);
+    const moved = oldCardRedirect(url.pathname);
+    if (moved) return new Response(null, { status: 301, headers: { location: moved + url.search, 'cache-control': 'public, max-age=3600', 'x-robots-tag': 'noindex, nofollow' } });
+    headersFor = securityFor(env);
     if (url.pathname === '/auth') {
       // Signed out: the Yondr Google sign-in (auth.overyondrdev.com), which returns here with the yondr_session
       // cookie. Signed in: on to the page they asked for.
@@ -56,11 +103,15 @@ export default {
       return withHeaders(Response.redirect(new URL('/auth' + (next === '/' ? '' : '?next=' + encodeURIComponent(next)), url), 302));
     }
     let res;
+    let user = null;
     if (url.pathname.startsWith('/api/')) res = await handleApi(request, env, url.pathname.slice(5));
-    else if (PROTECTED.has(url.pathname) && !(await currentUser(request, env))) {
+    else if (PROTECTED.has(url.pathname) && !(user = await currentUser(request, env))) {
       // Straight to the Yondr sign-in page (auth.overyondrdev.com) via /auth.
       const next = url.pathname === '/' ? '' : '?next=' + encodeURIComponent(url.pathname);
       return withHeaders(Response.redirect(new URL('/auth' + next, url), 302));
+    } else if (url.pathname === '/' && user && (await registrationClosed(env))) {
+      // After registration closes, the staff home is the closed page (thank you + send the digital card).
+      res = serveStatic(request, '/closed-preview');
     } else {
       res = serveStatic(request, url.pathname);
       if (!res) return withHeaders(Response.redirect(new URL('/', url), 302));

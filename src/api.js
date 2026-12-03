@@ -1,6 +1,7 @@
 // JSON API at /api/*. Identity = the Yondr Google sign-in (auth.js). Data in D1 (env.DB).
 import { ensureSchema } from './schema.js';
 import { currentUser, roleOf } from './auth.js';
+import { cardLinks } from './holiday.js';
 import { verifyMany, verifyAddress, cleanAddress, norm, FIELDS } from './address.js';
 
 const now = () => new Date().toISOString();
@@ -47,7 +48,24 @@ async function settings(db) {
   const s = Object.fromEntries(results.map((r) => [r.key, r.value]));
   let departments = DEFAULT_DEPARTMENTS;
   try { if (s.departments) departments = JSON.parse(s.departments); } catch { /* keep defaults */ }
-  return { deadline: s.deadline || '', closed: s.closed === '1', message: s.message || '', departments };
+  const closesAt = validClosesAt(s.closes_at);
+  const closedByTime = isClosedByTime(closesAt);
+  return { deadline: s.deadline || '', closed: s.closed === '1', message: s.message || '', departments,
+    closesAt, closedByTime, registrationClosed: s.closed === '1' || closedByTime || s.card_retired === '1',
+    cardRetired: s.card_retired === '1' };
+}
+
+// "Registration closes at": an exact moment (ISO 8601, stored in UTC), separate from the display-only deadline
+// date. Empty = no automatic close. Once it has passed, staff can no longer add or change clients and the staff
+// home shows the closed page; admins keep full access.
+export function validClosesAt(v) {
+  const t = Date.parse(String(v || ''));
+  return /^\d{4}-\d{2}-\d{2}T/.test(String(v || '')) && Number.isFinite(t) ? new Date(t).toISOString() : '';
+}
+export const isClosedByTime = (closesAt, now = Date.now()) => !!closesAt && now >= Date.parse(closesAt);
+export async function registrationState(db) {
+  const s = await settings(db);
+  return { closesAt: s.closesAt, closedByTime: s.closedByTime, registrationClosed: s.registrationClosed, cardRetired: s.cardRetired };
 }
 
 async function findDuplicates(db, keys, exceptId = 0) {
@@ -264,7 +282,7 @@ export async function handleApi(request, env, path) {
     const origin = request.headers.get('origin');
     if (origin && new URL(origin).host !== url.host) return err(403, 'Cross-origin request blocked');
     const s = await settings(env.DB);
-    if (s.closed && !isAdmin && parts[0] !== 'check' && parts[0] !== 'tutorial') return err(403, 'The card list is closed for this year. Contact the card team to make changes.');
+    if (s.registrationClosed && !isAdmin && parts[0] !== 'check' && parts[0] !== 'tutorial') return err(403, 'The card list is closed for this year. Contact the card team to make changes.');
   }
 
   try {
@@ -279,7 +297,7 @@ export async function handleApi(request, env, path) {
       const me = u.results[0] || {};
       return json({ email: user.email, via: user.via, role, isAdmin, settings: await settings(env.DB),
         verifier: env.GOOGLE_MAPS_API_KEY ? 'google' : 'free', count: mine.results[0].n,
-        tutorialDone: !!me.tutorial_done_at, department: me.department || '' });
+        tutorialDone: !!me.tutorial_done_at, department: me.department || '', card: cardLinks(env) });
     }
     if (parts[0] === 'tutorial' && m === 'POST') {
       await env.DB.prepare('UPDATE users SET tutorial_done_at = ? WHERE email = ?').bind(now(), user.email).run();
@@ -321,6 +339,8 @@ export async function handleApi(request, env, path) {
         const stmts = [];
         if ('deadline' in b) stmts.push(['deadline', /^\d{4}-\d{2}-\d{2}$/.test(b.deadline) ? b.deadline : '']);
         if ('closed' in b) stmts.push(['closed', b.closed ? '1' : '0']);
+        if ('closes_at' in b) stmts.push(['closes_at', validClosesAt(b.closes_at)]);
+        if ('card_retired' in b) stmts.push(['card_retired', b.card_retired ? '1' : '0']);
         if ('message' in b) stmts.push(['message', String(b.message || '').slice(0, 500)]);
         if ('departments' in b) {
           const list = [...new Set((Array.isArray(b.departments) ? b.departments : []).map((d) => clip(d, 100)).filter(Boolean))].slice(0, 60);
