@@ -18,7 +18,8 @@ export const CARD_FILES = new Set([
 export const MEDIA = { gif: 'yondr-holiday.gif', poster: 'yondr-holiday.jpg', mp4: 'yondr-holiday.mp4' };
 
 export function cardUrl(env) {
-  const v = String((env && env.CARD_PUBLIC_URL) || '').trim().replace(/\/+$/, '');
+  let v = String((env && env.CARD_PUBLIC_URL) || '').trim();
+  while (v.endsWith('/')) v = v.slice(0, -1);
   // https only (http://localhost for local development).
   return /^(?:https:\/\/|http:\/\/localhost[:/])[^\s"'<>]+$/.test(v) ? v : DEFAULT_CARD_URL;
 }

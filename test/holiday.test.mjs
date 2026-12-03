@@ -57,7 +57,7 @@ test('the card and its files are public, with strict headers', async () => {
   const page = await get('/holiday');
   const html = await page.text();
   assert.match(html, /<meta name="robots" content="noindex/);
-  assert.match(html, new RegExp(`<meta property="og:image" content="${DEFAULT_CARD_URL}/yondr-holiday.jpg">`));
+  assert.ok(html.includes(`<meta property="og:image" content="${DEFAULT_CARD_URL}/yondr-holiday.jpg">`));
   assert.doesNotMatch(html, /__CARD_URL__/);
   assert.doesNotMatch(html, /https?:\/\/(?!cards\.overyondrdev\.com)[^"]*"/, 'loads nothing external');
   const dl = await get('/holiday/yondr-holiday.mp4?download');
@@ -162,7 +162,7 @@ test('the copied email escapes everything people type', () => {
     greeting: '<img src=x onerror=alert(1)>', message: 'Hi "there" & <b>you</b>\nline two\n\nPara <script>x</script>',
     signoff: 'Warm wishes,\nJane <Doe>', cardUrl: 'https://cards.overyondrdev.com/holiday?from=Jane%20Doe', gifUrl: 'https://cards.overyondrdev.com/holiday/yondr-holiday.gif',
   });
-  assert.doesNotMatch(html, /<img src=x|<script|<b>you|<Doe>/);
+  assert.doesNotMatch(html, /<img src=x|<script|<b>you|<Doe>/i);
   assert.match(html, /Dear &lt;img src=x onerror=alert\(1\)&gt;,/);
   assert.match(html, /Hi &quot;there&quot; &amp; &lt;b&gt;you&lt;\/b&gt;<br>line two/);
   assert.match(html, /<a href="https:\/\/cards\.overyondrdev\.com\/holiday\?from=Jane%20Doe"/);
