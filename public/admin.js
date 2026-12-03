@@ -118,6 +118,11 @@ const filtered = () => applyFilters(state.items, state.filters);
 function exportHref() {
   return '/api/admin/export.csv' + filtersToQuery(state.filters);
 }
+// The closed page's "Send to many" with exactly these clients (it applies the same filters to the full list).
+function sendHref() {
+  const q = filtersToQuery(state.filters);
+  return '/closed-preview?scope=all' + (q ? '&' + q.slice(1) : '') + '#many';
+}
 const opt = (value, label, current) => `<option value="${esc(value)}" ${value === current ? 'selected' : ''}>${esc(label)}</option>`;
 function clients(v) {
   const f = state.filters;
@@ -136,6 +141,7 @@ function clients(v) {
         <button type="button" class="chip f-verify" data-verify aria-pressed="${f.verify === '1'}" title="Addresses the check flagged that nobody has confirmed yet">${ICONS.warn}<span>Needs verification</span><i data-verify-count></i></button>
         <span class="grow"></span>
         <a class="btn btn-sm" href="${esc(exportHref())}" download data-export-filtered>Export these</a>
+        ${state.me.settings.cardRetired ? '' : `<a class="btn btn-sm" href="${esc(sendHref())}" data-send-filtered title="Gmail drafts of the digital card for the clients shown here that have an email">Send the card to these</a>`}
       </div>
       <div class="f-row">
         <select data-f="added_by" aria-label="Added by">${opt('', 'Added by anyone', f.added_by)}${people.map((p) => opt(p.email, `${p.name} (${p.total})`, f.added_by)).join('')}</select>
@@ -158,6 +164,8 @@ function update() {
   const v = $('[data-view]');
   syncUrl();
   $('[data-export-filtered]', v).href = exportHref();
+  const send = $('[data-send-filtered]', v);
+  if (send) send.href = sendHref();
   $('[data-verify]', v).setAttribute('aria-pressed', String(f.verify === '1'));
   $('[data-verify-count]', v).textContent = applyFilters(state.items, f, 'verify').filter(needsVerification).length;
   $('[data-clear]', v).hidden = !Object.values(f).some(Boolean);

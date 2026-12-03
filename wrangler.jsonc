@@ -21,7 +21,11 @@
     "ALLOWED_EMAIL_DOMAINS": "overyondr.com",
     // Public address of the digital holiday card (no trailing slash). The emails staff copy link to it and load the
     // GIF from it. Change it here when the card moves (e.g. to holiday.overyondr.com); no code changes needed.
-    "CARD_PUBLIC_URL": "https://cards.overyondrdev.com/holiday"
+    "CARD_PUBLIC_URL": "https://cards.overyondrdev.com/holiday",
+    // "Save as Gmail draft" on the closed page: the Web OAuth client ID (Google Cloud project overyondrdev-sign-in,
+    // scope gmail.compose, JavaScript origins cards. and staging-cards.overyondrdev.com). Not a secret: it is sent to
+    // every browser. Empty = the draft buttons say "Gmail drafts aren't set up yet"; everything else works.
+    "GOOGLE_GMAIL_CLIENT_ID": ""
     // Secret (set in the dashboard or with `npx wrangler secret put GOOGLE_MAPS_API_KEY`):
     //   GOOGLE_MAPS_API_KEY  Google Address Validation API key. Without it, only the built-in checks run.
   },
@@ -43,7 +47,9 @@
         // Public key of the staging-only test sign-in (its private key is the STAGING_TEST_PRIVATE_JWK secret).
         "STAGING_TEST_JWK": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"4TVPVL53JtKnAm4DHUCRwJ9_0gena8ZjWQNY8T6v4ng\",\"y\":\"YX37FKb2p4tX-GbTKR5jSjweHa5qIBDsp26SzfGBI7A\",\"kid\":\"yondr-staging-test-2026-12-03-86950d\"}",
         "ALLOWED_EMAIL_DOMAINS": "overyondr.com",
-        "CARD_PUBLIC_URL": "https://staging-cards.overyondrdev.com/holiday"
+        "CARD_PUBLIC_URL": "https://staging-cards.overyondrdev.com/holiday",
+        // Same Web OAuth client as production (its JavaScript origins include staging-cards.overyondrdev.com).
+        "GOOGLE_GMAIL_CLIENT_ID": ""
         // Secrets (staging only): STAGING_TEST_PRIVATE_JWK, STAGING_OWNER_EMAILS (who may use the Staging tools).
       },
       "d1_databases": [

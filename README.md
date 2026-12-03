@@ -102,11 +102,43 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   admins can still add and edit at `/list`. Nothing happens until a closing time is set and has passed.
   `/closed-preview` shows the closed page to any signed-in person at any time.
 - **Send the digital card** (closed page): an editable message (signed with the person's name from the Yondr
-  directory), optional "Dear <first name>", **Copy card** (rich HTML on the clipboard: the animated GIF linked to the
-  card, an *Open your card* button, the message; built by `public/holiday-email.js`, everything escaped), **Open
-  Gmail** (a new message with the subject filled in), **Copy link**, **Download animation (GIF)**, **Download video
-  (MP4)**, and a live preview of what the recipient sees. The card link carries `?from=<name>`, shown on the card
-  as "From <name> at Yondr".
+  directory) and a live preview of what the recipient sees. 1-2-3: **pick a client** (their own list, name + email
+  where one was entered; it fills in "Dear <first name>" and the email), **Save as Gmail draft** (or **Open Gmail**),
+  then send it from Gmail. The card link carries `?from=<name>`, shown on the card as "From <name> at Yondr".
+  - **Open Gmail** (works without any setup): `mail.google.com/mail/?view=cm&fs=1&to=…&su=…&body=…`, a new message
+    with the client's email, the subject and the message as **plain text** with the card link (Gmail links can't carry
+    HTML, so no animated picture). Links over 7,000 characters are shortened in the message only; the card link and
+    sign-off are always kept (`composeUrl` in `public/gmail.js`).
+  - **Save as Gmail draft**: the full card (animated GIF linked to the card, *Open your card* button, the message;
+    `buildEmail` in `public/holiday-email.js`, everything escaped) as a draft in the person's **own** Gmail, addressed
+    to the client, with *Open the draft in Gmail*. How: Google Identity Services' token client
+    (`accounts.google.com/gsi/client`, `public/gmail-auth.js`) asks Google for a short-lived token with the
+    `gmail.compose` scope for the signed-in person's own account, and the browser calls the Gmail API
+    (`POST gmail.googleapis.com/gmail/v1/users/me/drafts`) directly with a MIME message (multipart/alternative:
+    text/plain + the HTML, UTF-8, base64; RFC 2047 subject and names; `buildMime` in `public/gmail.js`). **Nothing is
+    stored or sent by this app**: the token stays in the page's memory, never reaches our server, and client data goes
+    only into the person's own drafts. The app never sends email.
+  - **Send to many** (same page, `#many`): tick clients from their list (those without an email are shown but can't be
+    ticked), and/or paste addresses (one per line, or separated by commas/semicolons; `Name <email>` works). Addresses
+    are validated and de-duplicated, with a live count (ready / not valid / duplicates). **Create N drafts** makes one
+    personalised draft per person ("Dear <first name>," when the name is known), at most **200 per run**, about 2 a
+    second, with progress, *Stop*, retries for Gmail's rate limits and a summary (created / skipped invalid / failed /
+    not created yet). Created recipients leave the selection, so running it again carries on with the rest. A Google
+    sign-in that expires mid-run stops it cleanly. Alternative: **One draft with everyone in BCC** (To = the sender, no
+    "Dear …", up to 100 addresses per draft).
+  - **Admins** use the same page for any filtered list: *All clients* → filters (e.g. *Added by*) → **Send the card
+    to these** opens `/closed-preview?scope=all&<filters>#many`, which loads every client and applies exactly the same
+    filters (`public/admin-filters.js`). Staff asking for `scope=all` still get only their own clients (the API decides).
+  - **Copy card** (rich HTML on the clipboard, to paste into Gmail or Outlook), **Copy link**, **Download animation
+    (GIF)** and **Download video (MP4)** are unchanged.
+  - **CSP**: only the closed page (`/closed-preview`, and `/` once closed) may load `https://accounts.google.com/gsi/client`
+    (script), frame/connect `https://accounts.google.com/gsi/`, its `gsi/style`, and connect to
+    `https://gmail.googleapis.com` (`withGmailCsp` in `src/index.js`). Every other page keeps the strict policy.
+  - **Setup:** `GOOGLE_GMAIL_CLIENT_ID` in `wrangler.jsonc` (a plain var, not a secret; production and staging). Until
+    it is set, the draft buttons say "Gmail drafts aren't set up yet" and everything else works. The OAuth client is a
+    **Web application** client in the Google Cloud project `overyondrdev-sign-in` (internal app, so no Google
+    verification), with Authorized JavaScript origins `https://cards.overyondrdev.com` and
+    `https://staging-cards.overyondrdev.com`, the Gmail API enabled, and `…/auth/gmail.compose` on the consent screen.
 - **The public card** is the only part of this Worker without sign-in (its HTML is sent with `no-transform`, so
   Cloudflare doesn't inject its analytics beacon, which the card's CSP would block): exactly `/holiday` and the files listed in
   `CARD_FILES` (`src/holiday.js`) under `/holiday/`, served from `card/` through the `ASSETS` binding
@@ -154,7 +186,10 @@ STAGING_TEST_SESSION_KEY=... npm run seed:staging   # empty staging and fill it 
 ```
 The tests (`e2e/`): staff add, edit and remove (archive) a client while open, and an admin restores it; the admin page
 (filters, needs verification, the message dialog, CSV exports, Archived, Settings); closed (closed page, *Copy card*
-with clipboard access, read-only list, the API refuses changes, admins keep access); retired (`/holiday` ended, admin
+with clipboard access, read-only list, the API refuses changes, admins keep access); Gmail (`07-gmail`: client picker,
+*Open Gmail* link, *Save as Gmail draft*, *Send to many* per person and BCC, an expired Google sign-in, admins' filtered
+list, 375px; Google's sign-in script and the Gmail API are **mocked** in the browser, never called; `SCREENSHOT_DIR=…`
+saves screenshots); retired (`/holiday` ended, admin
 and exports work); the public card loads signed out with no errors; permissions (signed out, staff, admins vs owners,
 the live site refuses a test session).
 
@@ -212,7 +247,8 @@ npx wrangler d1 execute yondr-christmas-cards --local --command \
   `npx wrangler rollback`.
 - The database schema is applied automatically on the first request. Settings, admins and clients live in D1 and are
   unaffected by deploys.
-- Secrets: none today. `GOOGLE_MAPS_API_KEY` is optional (Worker secret, set in the dashboard).
+- Secrets: none today. `GOOGLE_MAPS_API_KEY` is optional (Worker secret, set in the dashboard). `GOOGLE_GMAIL_CLIENT_ID`
+  is a plain var (public by design), see *Send the digital card*.
 
 ## Files
 | Path | What |
@@ -229,6 +265,7 @@ npx wrangler d1 execute yondr-christmas-cards --local --command \
 | `e2e/` | End-to-end tests against staging (Playwright) |
 | `card/` | The digital card (static site, served at `/holiday`), the email GIF, poster and MP4 |
 | `public/closed.html`, `closed.js`, `holiday-email.js`, `closing.js` | The closed page, the email builder, Pacific-time helpers |
+| `public/gmail.js`, `public/gmail-auth.js` | Gmail: address parsing, compose link, MIME drafts, the draft runner; the browser-only Google token |
 | `public/` | Pages, scripts, styles, fonts, brand files and the address spreadsheet (bundled by `scripts/bundle.mjs`) |
 | `scripts/make-template.py` | Rebuilds `public/yondr-christmas-card-list.xlsx` (needs openpyxl) |
 | `test/` | Unit tests (`node --test`) |

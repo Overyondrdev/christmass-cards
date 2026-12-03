@@ -142,10 +142,10 @@ async function seedClients(env) {
     const by = TEST_PEOPLE[c.by].email;
     const issues = c.issue ? [{ field: 'line1', severity: 'warning', message: c.issue }] : [];
     const verification = JSON.stringify({ provider: 'staging-seed', issues, suggestion: null, changed: [], checkedAt: ts, note: 'Fictional staging data' });
-    return env.DB.prepare(`INSERT INTO clients (created_at, updated_at, added_by, name, company, title, line1, line2, city, region, postal_code, country,
+    return env.DB.prepare(`INSERT INTO clients (created_at, updated_at, added_by, name, company, title, email, line1, line2, city, region, postal_code, country,
         status, kept_as_entered, verification, source, dedupe_key, department, archived_at, archived_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'single', ?, ?, ?, ?)`)
-      .bind(ts, ts, by, c.name, c.company, c.title, c.line1, c.city, c.region, c.postal_code, c.country, c.status, c.status === 'needs_review' ? 1 : 0,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'single', ?, ?, ?, ?)`)
+      .bind(ts, ts, by, c.name, c.company, c.title, c.email || '', c.line1, c.city, c.region, c.postal_code, c.country, c.status, c.status === 'needs_review' ? 1 : 0,
         verification, dedupeKey(c.name, c), c.department, c.archived ? ts : null, c.archived ? by : null);
   }));
   return TEST_CLIENTS.length;

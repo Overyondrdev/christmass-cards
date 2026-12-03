@@ -9,6 +9,11 @@ const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
 const err = (status, message, extra = {}) => json({ error: message, ...extra }, status);
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+/** GOOGLE_GMAIL_CLIENT_ID (wrangler.jsonc vars) when it looks like a Google web client ID, else ''. */
+export const gmailClientId = (env) => {
+  const v = String((env && env.GOOGLE_GMAIL_CLIENT_ID) || '').trim();
+  return /^[\w.-]+\.apps\.googleusercontent\.com$/.test(v) ? v : '';
+};
 const STATUSES = ['verified', 'reviewed', 'needs_review', 'unverified'];
 const BATCH_CHECK = 25;
 const BATCH_SAVE = 100;
@@ -360,7 +365,9 @@ export async function handleApi(request, env, path) {
       const me = u.results[0] || {};
       return json({ email: user.email, via: user.via, role, isAdmin, settings: await settings(env.DB),
         verifier: env.GOOGLE_MAPS_API_KEY ? 'google' : 'free', count: mine.results[0].n,
-        tutorialDone: !!me.tutorial_done_at, department: me.department || '', card: cardLinks(env) });
+        tutorialDone: !!me.tutorial_done_at, department: me.department || '', card: cardLinks(env),
+        // Web OAuth client for "Save as Gmail draft" (not secret). Empty = drafts not set up; the page says so.
+        gmailClientId: gmailClientId(env) });
     }
     if (parts[0] === 'tutorial' && m === 'POST') {
       await env.DB.prepare('UPDATE users SET tutorial_done_at = ? WHERE email = ?').bind(now(), user.email).run();

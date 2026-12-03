@@ -44,18 +44,26 @@
     <div class="send-head">
       <p class="eyebrow-dark">Send the digital card</p>
       <h2 id="send-title">Send your clients Yondr’s digital holiday card</h2>
-      <p class="sub">It goes from your own email, so it’s personal. Change the message if you like, then:</p>
+      <p class="sub">It goes from your own Gmail, so it’s personal. Change the message if you like, then:</p>
       <ol class="how" aria-label="How to send it">
-        <li><b>1</b> Copy card</li>
-        <li><b>2</b> Open Gmail</li>
-        <li><b>3</b> Paste and send</li>
+        <li><b>1</b> Pick a client</li>
+        <li><b>2</b> Save as Gmail draft <span class="how-or">(or Open Gmail)</span></li>
+        <li><b>3</b> Send it from Gmail</li>
       </ol>
+      <p class="admin-scope" data-scope-note hidden></p>
     </div>
 
     <div class="send-grid">
       <form class="panel send-form" data-form novalidate>
-        <label class="field"><span>Client’s first name <small>(optional, adds “Dear …,”)</small></span>
-          <input type="text" data-greeting maxlength="60" autocomplete="off" placeholder="e.g. Maria" /></label>
+        <label class="field" data-client-field hidden><span>1 Pick one of your clients <small>(fills in the name and email)</small></span>
+          <select data-client><option value="">Choose a client…</option></select></label>
+        <div class="two">
+          <label class="field"><span>Client’s first name <small>(optional, adds “Dear …,”)</small></span>
+            <input type="text" data-greeting maxlength="60" autocomplete="off" placeholder="e.g. Maria" /></label>
+          <label class="field" data-email-field><span>Client’s email <small>(optional)</small></span>
+            <input type="email" data-to maxlength="254" autocomplete="off" spellcheck="false" placeholder="e.g. maria@example.com" aria-describedby="to-msg" />
+            <span class="msg" id="to-msg" data-to-msg></span></label>
+        </div>
         <label class="field"><span>Message</span>
           <textarea data-message rows="7" maxlength="1200"></textarea></label>
         <label class="field"><span>Sign-off</span>
@@ -63,14 +71,19 @@
         <p class="sub reset-row"><button class="btn btn-text btn-sm" type="button" data-reset>Reset the message</button></p>
 
         <div class="send-actions">
-          <button class="btn btn-primary btn-lg" type="button" data-copy-card>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2"/></svg>
-            1 Copy card</button>
-          <a class="btn btn-lg" data-gmail href="https://mail.google.com/mail/?view=cm&amp;fs=1" target="_blank" rel="noopener">
+          <button class="btn btn-primary btn-lg" type="button" data-draft>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="m4 7 8 6 8-6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-            2 Open Gmail<span class="sr"> (opens in a new tab)</span></a>
+            2 Save as Gmail draft</button>
+          <a class="btn btn-lg" data-gmail href="https://mail.google.com/mail/?view=cm&amp;fs=1" target="_blank" rel="noopener">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Open Gmail<span class="sr"> (opens in a new tab)</span></a>
+          <button class="btn btn-lg" type="button" data-copy-card>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2"/></svg>
+            Copy card</button>
         </div>
-        <p class="sub then">3 Paste into the email (Ctrl+V, or ⌘V on a Mac), add your client’s address and send. Outlook works too: paste into a new message.</p>
+        <div class="draft-status" data-draft-status role="status" aria-live="polite"></div>
+        <p class="sub then"><b>Save as Gmail draft</b> puts the full card (the animated picture, the <i>Open your card</i> button and your message) into a draft in your own Gmail, addressed to your client. Open it, check it and press Send.</p>
+        <p class="sub then"><b>Open Gmail</b> starts a new message with the address, subject and your message filled in. Gmail links carry plain text only, so it has the card <i>link</i> but not the picture. For the picture, use <b>Save as Gmail draft</b>, or <b>Copy card</b> and paste it into the email (Ctrl+V, or ⌘V on a Mac). Outlook works too: paste into a new message.</p>
         <p class="tip"><b>Tip:</b> send yourself a test first, to see exactly what your client will get.</p>
 
         <div class="more">
@@ -90,6 +103,41 @@
         <div class="mail" data-preview></div>
       </section>
     </div>
+
+    <section id="many" class="panel many" aria-labelledby="many-title" data-many tabindex="-1">
+      <p class="eyebrow-dark">For larger groups</p>
+      <h3 id="many-title">Send to many</h3>
+      <p class="sub">Creates <b>one Gmail draft per person</b> with the message above, each starting “Dear &lt;first name&gt;,” when we know their name. Nothing is sent: the drafts wait in your Gmail until you send them.</p>
+      <div class="many-grid">
+        <fieldset class="many-pick" data-many-list-wrap>
+          <legend data-many-legend>Tick clients from your list</legend>
+          <div class="many-tools">
+            <label class="f-mini"><span class="sr">Filter your clients</span><input type="search" data-many-filter placeholder="Filter by name or organization" /></label>
+            <button class="btn btn-sm" type="button" data-many-all>Select all with an email</button>
+            <button class="btn btn-sm btn-text" type="button" data-many-none>Clear</button>
+          </div>
+          <p class="sub small" data-many-noemail></p>
+          <ul class="many-list" data-many-list></ul>
+        </fieldset>
+        <div class="many-paste">
+          <label class="field"><span>Or paste email addresses <small>(one per line, or separated by commas; “Name &lt;email&gt;” works)</small></span>
+            <textarea data-many-paste rows="8" spellcheck="false" placeholder="maria@example.com&#10;John Smith &lt;john@example.com&gt;"></textarea></label>
+          <p class="many-invalid" data-many-invalid hidden></p>
+        </div>
+      </div>
+      <fieldset class="many-mode">
+        <legend>Drafts</legend>
+        <label><input type="radio" name="many-mode" value="each" checked /> One draft per person, personalised <small>(recommended)</small></label>
+        <label><input type="radio" name="many-mode" value="bcc" /> One draft with everyone in BCC <small>(no “Dear …”; up to 100 addresses per draft)</small></label>
+      </fieldset>
+      <p class="many-summary" data-many-summary role="status" aria-live="polite"></p>
+      <div class="many-go">
+        <button class="btn btn-primary btn-lg" type="button" data-many-go disabled>Create drafts</button>
+        <button class="btn btn-lg" type="button" data-many-stop hidden>Stop</button>
+      </div>
+      <progress data-many-progress max="1" value="0" hidden aria-label="Drafts created"></progress>
+      <div class="many-result" data-many-result role="status" aria-live="polite"></div>
+    </section>
   </main>
 
   <footer class="foot">

@@ -50,10 +50,23 @@ const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://feedback.overyondrdev.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://auth.overyondrdev.com https://feedback.overyondrdev.com; connect-src 'self' https://auth.overyondrdev.com https://feedback.overyondrdev.com; font-src 'self' https://feedback.overyondrdev.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
+// The closed page (send the digital card) only: Google Identity Services for the Gmail-drafts token
+// (accounts.google.com/gsi: script, its popup/iframe, its styles) and the Gmail API (gmail.googleapis.com), which
+// the browser calls directly with the person's own short-lived token. Every other page keeps the policy above.
+export function withGmailCsp(csp) {
+  return csp
+    .replace("script-src 'self'", "script-src 'self' https://accounts.google.com/gsi/client")
+    .replace("connect-src 'self'", "connect-src 'self' https://accounts.google.com/gsi/ https://gmail.googleapis.com")
+    .replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style")
+    .replace("frame-ancestors 'none'", "frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'");
+}
+const GMAIL_PAGES = new Set(['/closed.html']);
+
 let headersFor = SECURITY;
-function withHeaders(res) {
+function withHeaders(res, gmail = false) {
   const out = new Response(res.body, res); // copy: redirect responses have immutable headers
   for (const [k, v] of Object.entries(headersFor)) out.headers.set(k, v);
+  if (gmail) out.headers.set('Content-Security-Policy', withGmailCsp(headersFor['Content-Security-Policy']));
   return out;
 }
 
@@ -126,10 +139,11 @@ async function handle(request, env) {
       return withHeaders(Response.redirect(new URL('/auth' + next, url), 302));
     } else if (url.pathname === '/' && user && (await registrationClosed(env))) {
       // After registration closes, the staff home is the closed page (thank you + send the digital card).
-      res = serveStatic(request, '/closed-preview');
+      return withHeaders(serveStatic(request, '/closed-preview'), true);
     } else {
       res = serveStatic(request, url.pathname);
       if (!res) return withHeaders(Response.redirect(new URL('/', url), 302));
+      return withHeaders(res, GMAIL_PAGES.has(PAGES[url.pathname] || url.pathname));
     }
     return withHeaders(res);
 }
