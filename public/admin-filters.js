@@ -2,7 +2,11 @@
 // the tests. Filtering is client-side: the admin page already loads every client (GET /api/clients?scope=all).
 
 /** Every filter the bar has, with its "show everything" value. The keys are also the URL query parameters. */
-export const FILTER_KEYS = ['q', 'added_by', 'verify', 'status', 'department', 'country', 'upload'];
+export const FILTER_KEYS = ['q', 'added_by', 'verify', 'status', 'department', 'country', 'upload', 'archived'];
+/** The Archived filter: '' = hide archived (default), 'only' = just the archived ones, 'include' = everything. */
+export const ARCHIVED = { '': 'Hide archived', only: 'Archived only', include: 'Include archived' };
+/** Removed clients are archived (never deleted); this is how the list tells them apart. */
+export const isArchived = (c) => !!c.archived_at;
 export const emptyFilters = () => Object.fromEntries(FILTER_KEYS.map((k) => [k, '']));
 
 /**
@@ -12,7 +16,7 @@ export const emptyFilters = () => Object.fromEntries(FILTER_KEYS.map((k) => [k, 
  * the card team has marked it as checked yet (that sets `reviewed`). `verified`, `reviewed` and `unverified`
  * ("basic check passed", counted as ready to send) don't.
  */
-export const needsVerification = (c) => c.status === 'needs_review';
+export const needsVerification = (c) => c.status === 'needs_review' && !c.archived_at;
 
 /** The display name for a staff email: from the Yondr directory if we have it, else the email. */
 export const personName = (email, names = {}) => (names[email] && names[email].trim()) || email;
@@ -35,6 +39,8 @@ export function uploaders(items, names = {}) {
 /** Does one client pass the filters? `except` skips one key (for counts like "Needs verification (N)"). */
 export function matches(c, f, except = '') {
   const on = (k) => k !== except && f[k];
+  const archived = except === 'archived' ? 'include' : f.archived || '';
+  if (archived === 'only' ? !isArchived(c) : archived !== 'include' && isArchived(c)) return false;
   if (on('added_by') && c.added_by !== f.added_by) return false;
   if (on('verify') && !needsVerification(c)) return false;
   if (on('status') && c.status !== f.status) return false;
@@ -57,6 +63,7 @@ export function filtersFromQuery(search) {
   for (const k of FILTER_KEYS) if (p.get(k)) f[k] = p.get(k).slice(0, 200);
   if (f.added_by) f.added_by = f.added_by.toLowerCase();
   if (f.verify) f.verify = '1';
+  if (!(f.archived in ARCHIVED)) f.archived = '';
   return f;
 }
 /** The query string for these filters ('' when none are set). */

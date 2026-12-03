@@ -12,8 +12,10 @@ avoid anything that would sign people out, lose data or change who can sign in, 
 ## How to ship a change
 1. Branch from `main` (`fix/<thing>`, `feature/<thing>`, `content/<thing>`).
 2. `npm ci` (first time), make the change, then `npm run verify`. It must pass.
-3. Commit, push, open a PR using `.github/pull_request_template.md`. Wait for CI.
-4. Merging to `main` deploys automatically (Cloudflare Workers Builds). Check https://cards.overyondrdev.com.
+3. **Staging first** (handbook 08): `npm run deploy:staging`, the end-to-end tests green (`npm run e2e:staging` or the
+   *E2E (staging)* workflow), the approver tries it on https://staging-cards.overyondrdev.com (README "Staging").
+4. Commit, push, open a PR using `.github/pull_request_template.md`. Wait for CI.
+5. Merging to `main` deploys automatically (Cloudflare Workers Builds). Check https://cards.overyondrdev.com.
 Never force-push `main`. Never commit `.dev.vars`, `.env*`, keys or client data.
 
 ## Rules
@@ -31,6 +33,8 @@ Never force-push `main`. Never commit `.dev.vars`, `.env*`, keys or client data.
 - OpenStreetMap lookups: keep ≤ 1 request/second, the identifying User-Agent, and the attribution.
 - Follow the Yondr Brand Guidelines (Fraunces + Inter Tight, Dark Green / Lichen / Off-White). Keep pages accessible
   and working at 375px wide. Ask before adding a dependency.
+- Staging-only code stays behind `STAGING = "1"` (`src/staging.js`); never put staging vars or secrets in the
+  production part of `wrangler.jsonc` (`npm run check:staging`). Staging data is fictional only: never copy production.
 
 ## Local dev
 `DEV_EMAIL="you@overyondr.com"` in `.dev.vars` signs you in without Google. `npm run dev`, then open

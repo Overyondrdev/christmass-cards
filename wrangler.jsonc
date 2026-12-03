@@ -28,5 +28,27 @@
   // No *.workers.dev or preview URLs: keep the app on its one host, behind the Yondr sign-in.
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "cards.overyondrdev.com", "custom_domain": true }]
+  "routes": [{ "pattern": "cards.overyondrdev.com", "custom_domain": true }],
+  // The STAGING twin (`npm run deploy:staging` = `wrangler deploy --env staging`): Worker yondr-christmas-cards-staging on
+  // staging-cards.overyondrdev.com, its OWN database with fictional people and clients only, and the staging-only test
+  // sign-in (src/staging.js). Nothing here is shared with production; scripts/check-staging.mjs guards it.
+  "env": {
+    "staging": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "staging-cards.overyondrdev.com", "custom_domain": true }],
+      "vars": {
+        "STAGING": "1",
+        "YONDR_AUTH_PUBLIC_JWK": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"BpCjLJMykOsJbtPTm63rdbw2BzRUTNTz3jj9LWqK6AM\",\"y\":\"RyW0y7Dki1BQ6GnYdD-4FPovGYfoaMmDgr21lNU7xXQ\",\"kid\":\"yondr-2026-11-26-a3a7e6\"}",
+        // Public key of the staging-only test sign-in (its private key is the STAGING_TEST_PRIVATE_JWK secret).
+        "STAGING_TEST_JWK": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"4TVPVL53JtKnAm4DHUCRwJ9_0gena8ZjWQNY8T6v4ng\",\"y\":\"YX37FKb2p4tX-GbTKR5jSjweHa5qIBDsp26SzfGBI7A\",\"kid\":\"yondr-staging-test-2026-12-03-86950d\"}",
+        "ALLOWED_EMAIL_DOMAINS": "overyondr.com",
+        "CARD_PUBLIC_URL": "https://staging-cards.overyondrdev.com/holiday"
+        // Secrets (staging only): STAGING_TEST_PRIVATE_JWK, STAGING_OWNER_EMAILS (who may use the Staging tools).
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "yondr-christmas-cards-staging", "database_id": "a7744057-1214-4edd-a7c4-d761c57b578a" }
+      ]
+    }
+  }
 }

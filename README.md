@@ -54,10 +54,17 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
 - **Upload a list** — `.xlsx`, `.csv`, or cells pasted from a spreadsheet. Columns are matched automatically
   (first + last name columns are combined), every address is checked, duplicates are flagged, then
   people review suggestions before adding.
-- **Your clients** — everyone sees and edits only what they added.
+- **Your clients** — everyone sees and edits only what they added. **Remove** archives a client: it disappears from
+  their list, the admin list and the exports, but the row is never deleted (`clients.archived_at` / `archived_by`).
+  Admins find it under the **Archived** filter (*Archived only* / *Include archived*) and can **Restore** it.
 - **Admin** (`/admin`) — totals, who added what, every client with filters, uploads, CSV export for the mail
-  house, mark flagged addresses as checked, admins, and settings (deadline, intro message, department list,
-  close the list). Department is a column, a filter and an overview chart. "Add admin" uses the shared Yondr people
+  house, mark flagged addresses as checked, admins, and settings (the deadline shown to staff, intro message,
+  department list, close the list). Settings opens with a summary of both dates: *Deadline shown to staff* (display
+  only) and *Registration closes at* (what actually closes the list).
+- **Admins and owners** (*Admins* tab; `manageAccess` in `src/api.js`) — every admin sees who has access and the change
+  log (`access_log` table). Only **owners** can add or remove admins and make or unmake owners (*Make owner* / *Make
+  admin*). Owners can't be removed outright, and there is always at least one owner: the last owner can't step down
+  (one SQL statement, so two owners stepping down at once can't both succeed). Admins get 403 from those calls. Department is a column, a filter and an overview chart. "Add admin" uses the shared Yondr people
   picker (type a name; it suggests colleagues from the Yondr directory via auth.overyondrdev.com, so the CSP allows
   that host for scripts and fetches).
 - **Admin filters** (*All clients*, logic in `public/admin-filters.js`, client-side over the full list the page
@@ -85,7 +92,8 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
     `/api/admin/export.csv`.
 
 ## Closing registration and the digital holiday card
-- **Deadline** (Settings) is a date shown on the staff page only; it never closes anything by itself.
+- **Deadline shown to staff (doesn't close the list)** (Settings) is a date shown on the staff page only; it never
+  closes anything by itself.
 - **Registration closes at** (Settings, date + time in Pacific Time, stored as UTC in `settings.closes_at`): from that
   moment staff can no longer add or change clients (the API returns 403; same rule as *Close the list now*), and the
   staff home `/` shows the **closed page** (`public/closed.html`): "Registration is closed", a thank-you with the
@@ -99,7 +107,8 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   Gmail** (a new message with the subject filled in), **Copy link**, **Download animation (GIF)**, **Download video
   (MP4)**, and a live preview of what the recipient sees. The card link carries `?from=<name>`, shown on the card
   as "From <name> at Yondr".
-- **The public card** is the only part of this Worker without sign-in: exactly `/holiday` and the files listed in
+- **The public card** is the only part of this Worker without sign-in (its HTML is sent with `no-transform`, so
+  Cloudflare doesn't inject its analytics beacon, which the card's CSP would block): exactly `/holiday` and the files listed in
   `CARD_FILES` (`src/holiday.js`) under `/holiday/`, served from `card/` through the `ASSETS` binding
   (`run_worker_first`, so the Worker decides every request). Static files only, no app data or API, its own strict CSP,
   `noindex`, long cache for media. `/holiday-preview` (the testing address) redirects there. Its address is one
@@ -109,6 +118,62 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   all client data keep working** (tests in `test/holiday.test.mjs` cover admin access while closed and retired).
   Untick it to bring the card back. Never delete the D1 data: Yondr Ops backs the database up nightly (and offsite
   weekly once that is set up).
+
+## Feedback widget
+The staff pages (`/`, `/list`, `/admin`, `/closed-preview`) load the Yondr feedback widget:
+`<script src="https://feedback.overyondrdev.com/widget.js" data-project="cards" defer>`, with
+`feedback.overyondrdev.com` in the CSP's `script-src`, `connect-src`, `img-src` and `font-src`. Its options (type
+labels, "Which part?" topics, route-only private mode) are `PROFILES.cards` in Overyondrdev/yondr-feedback. Never on
+the public card (`/holiday`), which keeps its own strict CSP.
+
+## Staging and end-to-end tests
+**https://staging-cards.overyondrdev.com** is the staging twin: Worker `yondr-christmas-cards-staging`, its own D1
+`yondr-christmas-cards-staging`, fictional people and clients only (`src/test-people.js`). Same code and the same Yondr
+sign-in as the live list, plus (only when `STAGING = "1"`, which only the `staging` environment in `wrangler.jsonc`
+sets; `src/staging.js`):
+- a red **STAGING · test data** ribbon on every page (the card too), `[STAGING]` in the tab title;
+- a **test sign-in** for the fictional people (owner, card-team admin, three staff), used by the end-to-end tests and
+  by owners trying other roles (**Staging tools**, `/__staging/`, *Try it as someone else*);
+- **open / closed / retired**: Staging tools (or `POST /__staging/state` with a CI key) switch the list between its
+  three seasons, so each can be tried and tested;
+- **reset**: `POST /__staging/reset` (CI key; `{"seed": true}` adds the sample clients) empties staging and recreates
+  the test people. *Start again with the sample clients* does the same from the tools page.
+- The app sends no email at all, so staging has nothing to hold back (no Outbox). Address checks still use the free
+  Census / OpenStreetMap lookups.
+
+Every change goes to staging first: deploy it there, run the end-to-end tests, try it, then merge
+(overyondr-website-v1 handbook, *How we work*).
+`scripts/deploy-staging.mjs` deploys `env.staging` without the `assets` block, because a Claude cloud session can't
+upload Workers static assets: it bundles the card's own files into the Worker (`bundle.mjs --card`,
+`src/card.generated.js`) and sends the two big email files (GIF, MP4) to the identical public copies on the live card.
+Production keeps serving `card/` from its ASSETS binding (Workers Builds).
+```sh
+npm run deploy:staging                              # the staging Worker (scripts/deploy-staging.mjs), then the e2e run
+STAGING_TEST_SESSION_KEY=... npm run e2e:staging    # Playwright (empties staging first)
+STAGING_TEST_SESSION_KEY=... npm run seed:staging   # empty staging and fill it with the sample clients
+```
+The tests (`e2e/`): staff add, edit and remove (archive) a client while open, and an admin restores it; the admin page
+(filters, needs verification, the message dialog, CSV exports, Archived, Settings); closed (closed page, *Copy card*
+with clipboard access, read-only list, the API refuses changes, admins keep access); retired (`/holiday` ended, admin
+and exports work); the public card loads signed out with no errors; permissions (signed out, staff, admins vs owners,
+the live site refuses a test session).
+
+**How the test sign-in stays out of production.** A test session is an ordinary Yondr session token in its own cookie,
+`yondr_test_session` (staging host only), signed with a staging-only key pair: the public key is the
+`STAGING_TEST_JWK` variable of the staging environment, the private key the staging Worker secret
+`STAGING_TEST_PRIVATE_JWK`. It is checked by the unchanged `src/yondr-session.js` with that public key, and only when
+`STAGING = "1"`. Production has neither (`npm run check:staging` fails the build if either, or
+`STAGING_OWNER_EMAILS`, ever appears in the production config), so it can't accept one; the key's `kid` differs from
+the real one, only the fictional test people are accepted, and every `/__staging/` path is a 404 in production. Test
+sessions come from `POST /__staging/test-login`: the tests, with a **CI key** in `X-Staging-Key` (owners create keys
+on the Staging tools page; shown once, only a SHA-256 is stored, revocable), or an owner signed in with their own Google
+account. Staging owners are the staging secret `STAGING_OWNER_EMAILS` (comma-separated).
+
+**GitHub Actions:** `.github/workflows/e2e-staging.yml` runs the tests after a staging deploy, on weekday mornings
+and on demand, then seeds the sample clients again. It needs one repository secret, **`STAGING_TEST_SESSION_KEY`**:
+an owner opens the Staging tools page, clicks **Create a CI key**, and pastes it into GitHub → Settings → Secrets and
+variables → Actions → *New repository secret*. Until then runs are skipped with a notice. Staging secrets (set once
+with `npx wrangler secret put NAME --env staging`): `STAGING_TEST_PRIVATE_JWK`, `STAGING_OWNER_EMAILS`.
 
 ## Address checking (`src/address.js`)
 1. Built-in rules always run: required fields, postal-code formats (US, CA, UK, MX and ~25 more), US state/ZIP
@@ -134,6 +199,8 @@ echo 'DEV_EMAIL="you@overyondr.com"' > .dev.vars     # signs you in locally; nev
 npm run dev                  # http://localhost:8787
 npx wrangler d1 execute yondr-christmas-cards --local --command \
   "INSERT INTO admins (email, role, added_at) VALUES ('you@overyondr.com', 'owner', datetime('now'))"
+# Live: owners manage admins and owners on the Admins tab. Only if no owner were left would one be set with the same
+# command against --remote (owner's say-so only).
 ```
 `npm test` runs the unit tests; `npm run verify` runs everything CI runs.
 
@@ -157,6 +224,9 @@ npx wrangler d1 execute yondr-christmas-cards --local --command \
 | `src/yondr-session.js` | Shared Yondr sign-in cookie check (copy of the auth service's `session.js`) |
 | `src/schema.js` / `schema.sql` | D1 tables (applied automatically) |
 | `src/holiday.js` | The public digital card: exact public paths, its headers, the retired page |
+| `src/staging.js`, `src/test-people.js` | The staging twin (only with `STAGING = "1"`): test sign-in, reset, state switch, ribbon, Staging tools |
+| `scripts/check-staging.mjs`, `scripts/staging-rules.mjs` | Guard: no staging settings in production; staging shares nothing with it |
+| `e2e/` | End-to-end tests against staging (Playwright) |
 | `card/` | The digital card (static site, served at `/holiday`), the email GIF, poster and MP4 |
 | `public/closed.html`, `closed.js`, `holiday-email.js`, `closing.js` | The closed page, the email builder, Pacific-time helpers |
 | `public/` | Pages, scripts, styles, fonts, brand files and the address spreadsheet (bundled by `scripts/bundle.mjs`) |

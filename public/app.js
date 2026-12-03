@@ -127,7 +127,7 @@ function editClient(id) {
 async function deleteClient(id) {
   const c = state.items.find((x) => x.id === id);
   if (!c) return;
-  const ok = await confirmBox({ title: `Remove ${c.name}?`, body: 'They won’t get a card from this list. You can add them again later.', ok: 'Remove' });
+  const ok = await confirmBox({ title: `Remove ${c.name}?`, body: 'They won’t get a card from this list. The card team keeps a copy in case it was a mistake.', ok: 'Remove' });
   if (!ok) return;
   const r = await api('clients/' + id, { method: 'DELETE' });
   if (!r.ok) return toast(r.data.error || 'Couldn’t remove. Please try again.', { bad: true });

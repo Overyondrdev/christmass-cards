@@ -587,3 +587,13 @@ fieldset.closes legend small { font-weight: 400; color: var(--moss); }
 }
 .retire-note { margin: -8px 0 0 64px; font-size: 14px; }
 @media (max-width: 420px) { .retire-note { margin-left: 0; } }
+
+/* Archived clients (removed, never deleted) and the settings summary of both dates. */
+.s-archived { background: #ececec; color: #4a4a4a; }
+.archived-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: #f3f3f0; color: var(--forest); font-size: 14px; }
+.note-box.season { display: block; line-height: 1.6; margin-bottom: 6px; }
+/* Admins tab and Settings at 375px: rows wrap instead of pushing the page sideways. */
+.person { flex-wrap: wrap; }
+.person > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.settings > * { min-width: 0; }
+.note-box.season { overflow-wrap: anywhere; }

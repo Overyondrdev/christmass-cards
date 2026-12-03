@@ -19,6 +19,7 @@ import FILES from './static.generated.js';
 import { cardFile, serveCard, cardUrl, oldCardRedirect, cardEnded } from './holiday.js';
 import { registrationState } from './api.js';
 import { ensureSchema } from './schema.js';
+import { isStaging, stagingRoute, withRibbon } from './staging.js';
 
 const PAGES = { '/': '/index.html', '/list': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html', '/closed-preview': '/closed.html' };
 const PROTECTED = new Set(['/', '/list', '/admin', '/admin/', '/index.html', '/admin.html', '/closed-preview', '/closed.html']);
@@ -33,18 +34,20 @@ function serveStatic(request, path) {
   return new Response(request.method === 'HEAD' ? null : bytes.get(f.etag), { headers });
 }
 
-const securityFor = (env) => {
+export const securityFor = (env) => {
   // The send-the-card page previews the email, which shows the GIF from the card's public address.
   let card = '';
   try { const o = new URL(cardUrl(env)).origin; if (o !== 'https://cards.overyondrdev.com') card = ' ' + o; } catch { /* default */ }
-  return { ...SECURITY, 'Content-Security-Policy': SECURITY['Content-Security-Policy'].replace("img-src 'self' data:", "img-src 'self' data:" + card) };
+  return { ...SECURITY, 'Content-Security-Policy': SECURITY['Content-Security-Policy'].replace("img-src 'self' data: blob:", "img-src 'self' data: blob:" + card) };
 };
 const SECURITY = {
   'X-Robots-Tag': 'noindex, nofollow',
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://auth.overyondrdev.com; connect-src 'self' https://auth.overyondrdev.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  // auth.overyondrdev.com: the people picker and directory names. feedback.overyondrdev.com: the feedback widget on the
+  // staff pages (never on the public card, which has its own policy in src/holiday.js).
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://feedback.overyondrdev.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://auth.overyondrdev.com https://feedback.overyondrdev.com; connect-src 'self' https://auth.overyondrdev.com https://feedback.overyondrdev.com; font-src 'self' https://feedback.overyondrdev.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
 let headersFor = SECURITY;
@@ -83,6 +86,13 @@ async function registrationClosed(env) {
 
 export default {
   async fetch(request, env) {
+    const res = await handle(request, env);
+    // Staging only: the "STAGING · test data" ribbon on every page.
+    return isStaging(env) ? withRibbon(res) : res;
+  },
+};
+
+async function handle(request, env) {
     const url = new URL(request.url);
     // The public digital card: exact paths only (src/holiday.js), static files, its own strict headers.
     const card = cardFile(url.pathname);
@@ -90,6 +100,11 @@ export default {
     const moved = oldCardRedirect(url.pathname);
     if (moved) return new Response(null, { status: 301, headers: { location: moved + url.search, 'cache-control': 'public, max-age=3600', 'x-robots-tag': 'noindex, nofollow' } });
     headersFor = securityFor(env);
+    // The staging twin's tools (test sign-in, reset, open/closed/retired). A plain 404 in production: src/staging.js.
+    if (url.pathname === '/__staging' || url.pathname.startsWith('/__staging/')) {
+      const who = await currentUser(request, env);
+      return withHeaders(await stagingRoute(request, env, url, who ? who.email : null));
+    }
     if (url.pathname === '/auth') {
       // Signed out: the Yondr Google sign-in (auth.overyondrdev.com), which returns here with the yondr_session
       // cookie. Signed in: on to the page they asked for.
@@ -117,5 +132,4 @@ export default {
       if (!res) return withHeaders(Response.redirect(new URL('/', url), 302));
     }
     return withHeaders(res);
-  },
-};
+}
