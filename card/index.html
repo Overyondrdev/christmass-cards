@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<base href="/holiday/">
+<title>Happy Holidays from Yondr</title>
+<meta name="description" content="A holiday card from Yondr. Open it when you have a quiet minute.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Yondr">
+<meta property="og:title" content="Happy Holidays from Yondr">
+<meta property="og:description" content="A holiday card from Yondr. Open it when you have a quiet minute.">
+<meta property="og:url" content="__CARD_URL__">
+<meta property="og:image" content="__CARD_URL__/yondr-holiday.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="1200">
+<meta property="og:image:alt" content="A Yondr pouch opening to reveal a card that says Happy Holidays.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Happy Holidays from Yondr">
+<meta name="twitter:description" content="A holiday card from Yondr. Open it when you have a quiet minute.">
+<meta name="twitter:image" content="__CARD_URL__/yondr-holiday.jpg">
+<link rel="preload" href="milling.otf" as="font" type="font/otf" crossorigin>
+<link rel="stylesheet" href="card.css">
+</head>
+<body>
+<div id="light"></div>
+<div id="stage">
+  <div id="base" aria-hidden="true"></div>
+  <div id="rig" role="button" tabindex="0" aria-label="Yondr pouch. Place its top on the unlocking base to open.">
+    <div id="tilt">
+      <div id="shadow"></div>
+      <div id="back" class="lay"></div>
+      <div id="ins" class="lay"></div>
+      <div id="body" class="lay sheen"></div>
+      <div id="flap" class="lay"><div class="f sheen"><div id="glow"></div></div><div class="b"></div></div>
+    </div>
+  </div>
+  <div id="hint" class="lab">Place the pouch on the base to unlock</div>
+</div>
+<div id="cardWrap"><div id="card" role="button" tabindex="0" aria-label="Holiday card. Tap to turn over."><div id="ctilt"><div class="face" id="cf"></div><div class="face" id="cb"></div></div></div></div>
+<div id="cta"><button class="btn go" id="next">One more thing &rarr;</button><span class="lab" id="fliphint">Tap the card to turn it over</span></div>
+
+<section class="screen" id="prompt">
+  <h2>Before you go.</h2>
+  <p id="ask">Put your phone face down for 30 seconds.</p>
+  <button class="btn go" id="start">I&rsquo;m ready</button>
+  <span class="lab" id="askSub">We&rsquo;ll be here when you get back.</span>
+</section>
+<section class="screen" id="away"><div class="dot"></div><div id="nudge" class="lab">Not yet. The clock restarted.</div></section>
+<section class="screen" id="reveal">
+  <svg id="flake" width="112" height="112" viewBox="-60 -60 120 120" aria-hidden="true"></svg>
+  <h2 class="rv" id="r1" style="transition-delay:1.2s"></h2>
+  <p class="rv" style="transition-delay:2.2s">Imagine a whole year of that.</p>
+  <div id="sign" class="rv" role="img" aria-label="Be Here Now in 2027. Yondr." style="transition-delay:3.4s"></div>
+  <span id="from" class="lab rv" hidden></span>
+  <div id="rbtns" class="rv" style="transition-delay:4.6s"><button class="btn" id="again">Open it again</button><button class="btn" id="copy">Copy link</button></div>
+</section>
+<button id="mute" class="lab" aria-pressed="false">Sound on</button>
+<div id="grain"></div>
+
+<script src="card.js"></script>
+</body>
+</html>

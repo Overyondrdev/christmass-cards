@@ -19,10 +19,10 @@ async function boot() {
     el.hidden = !el.innerHTML;
   }
   if (s.message) { const p = $('.lede'); p.textContent = s.message; }
-  if (s.closed && !me.data.isAdmin) { $('[data-closed]').hidden = false; $('[data-actions]').hidden = true; $('.hero-help').hidden = true; $('[data-sheet-cta]').hidden = true; }
+  if (s.registrationClosed && !me.data.isAdmin) { $('[data-closed]').hidden = false; $('[data-actions]').hidden = true; $('.hero-help').hidden = true; $('[data-sheet-cta]').hidden = true; }
   setupSignout(me.data.via);
   await load();
-  if (!me.data.tutorialDone && !(s.closed && !me.data.isAdmin)) tour();
+  if (!me.data.tutorialDone && !(s.registrationClosed && !me.data.isAdmin)) tour();
 }
 
 async function load() {
@@ -31,7 +31,7 @@ async function load() {
   render();
 }
 
-const canEdit = () => !(state.me.settings.closed && !state.me.isAdmin);
+const canEdit = () => !(state.me.settings.registrationClosed && !state.me.isAdmin);
 const needsLook = (c) => c.status === 'needs_review';
 
 // ------------------------------------------------------------------ list

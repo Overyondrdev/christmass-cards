@@ -1,6 +1,7 @@
 // Card team admin: everyone's clients and who added them, contributors, uploads, export, access and settings.
 import { emptyFilters, filtersFromQuery, filtersToQuery, applyFilters, needsVerification, uploaders, personName, verifyMessage, addressListText } from './admin-filters.js';
 import { makeDialog, providerText, api, esc, $, $$, addressHtml, addressLines, statusPill, STATUS, ICONS, toast, confirmBox, clientSheet, relTime, longDate, shortDate, countryName, diffHtml } from './shared.js';
+import { pacificToIso, isoToPacific, pacificLabel } from './closing.js';
 
 const root = $('[data-root]');
 // Filters live in the URL query (?added_by=…&verify=1#clients) so the card team can share a filtered view.
@@ -336,8 +337,13 @@ async function access(v) {
 }
 
 // ------------------------------------------------------------------ settings
+function closesNote(s) {
+  if (!s.closesAt) return 'No automatic close is set.';
+  return (s.closedByTime ? 'Closed since ' : 'Closes ') + esc(pacificLabel(s.closesAt)) + '.';
+}
 function settings(v) {
   const s = state.me.settings;
+  const cl = isoToPacific(s.closesAt);
   v.innerHTML = `<div class="panel settings">
     <h3>Settings</h3>
     <label class="field"><span>Deadline for adding clients <small>(shown on the staff page)</small></span><input type="date" data-s="deadline" value="${esc(s.deadline)}" /></label>
@@ -345,15 +351,30 @@ function settings(v) {
       <textarea data-s="message" rows="3" placeholder="Add the clients and partners you’d like us to send a card to…">${esc(s.message)}</textarea></label>
  <label class="field"><span>Departments <small>(one per line, shown in the dropdown)</small></span>
       <textarea data-s="departments" rows="8">${esc(s.departments.join('\n'))}</textarea></label>
-    <label class="switch"><input type="checkbox" data-s="closed" ${s.closed ? 'checked' : ''} /> Close the list (staff can see their clients but can’t add or change them)</label>
+    <fieldset class="field closes">
+      <legend>Registration closes at <small>(Pacific Time; leave the date empty for no automatic close)</small></legend>
+      <div class="closes-row">
+        <label><span class="sr">Closing date</span><input type="date" data-s="closes_date" value="${esc(cl.date)}" /></label>
+        <label><span class="sr">Closing time (Pacific)</span><input type="time" data-s="closes_time" value="${esc(cl.time)}" step="60" /></label>
+        <span class="closes-tz" aria-hidden="true">PT</span>
+      </div>
+      <p class="sub closes-note" data-closes-note role="status">${closesNote(s)}</p>
+      <p class="sub">At that moment the staff page switches to “Registration is closed” with the digital card to send
+        (<a href="/closed-preview">preview it</a>). Staff can still see, but not change, what they added; admins keep full access here.</p>
+    </fieldset>
+    <label class="switch"><input type="checkbox" data-s="closed" ${s.closed ? 'checked' : ''} /> Close the list now (same as the time passing)</label>
+    <label class="switch"><input type="checkbox" data-s="card_retired" ${s.cardRetired ? 'checked' : ''} /> Retire the digital card (after the holidays)</label>
+    <p class="sub retire-note">The public card then shows “This holiday card has ended” and the staff page just says the list is closed. Nothing is deleted: this admin page, the exports and every client stay available. Untick to bring the card back.</p>
     <div><button class="btn btn-primary" type="button" data-save-settings>Save settings</button></div>
   </div>`;
   $('[data-save-settings]', v).onclick = async () => {
-    const body = { deadline: $('[data-s="deadline"]', v).value, message: $('[data-s="message"]', v).value.trim(), closed: $('[data-s="closed"]', v).checked,
+    const body = { deadline: $('[data-s="deadline"]', v).value, message: $('[data-s="message"]', v).value.trim(), closed: $('[data-s="closed"]', v).checked, card_retired: $('[data-s="card_retired"]', v).checked,
+      closes_at: pacificToIso($('[data-s="closes_date"]', v).value, $('[data-s="closes_time"]', v).value || '17:00'),
       departments: $('[data-s="departments"]', v).value.split('\n').map((x) => x.trim()).filter(Boolean) };
     const r = await api('admin/settings', { method: 'PUT', body });
     if (!r.ok) return toast(r.data.error || 'Couldn’t save.', { bad: true });
     state.me.settings = r.data.settings;
+    $('[data-closes-note]', v).innerHTML = closesNote(r.data.settings);
     toast('Settings saved');
   };
 }

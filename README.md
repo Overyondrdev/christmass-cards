@@ -84,6 +84,32 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
     addresses to confirm (count, *Show*, *Email*). The API has the same rule: `verify=1` on `/api/clients` and
     `/api/admin/export.csv`.
 
+## Closing registration and the digital holiday card
+- **Deadline** (Settings) is a date shown on the staff page only; it never closes anything by itself.
+- **Registration closes at** (Settings, date + time in Pacific Time, stored as UTC in `settings.closes_at`): from that
+  moment staff can no longer add or change clients (the API returns 403; same rule as *Close the list now*), and the
+  staff home `/` shows the **closed page** (`public/closed.html`): "Registration is closed", a thank-you with the
+  person's own count, and **Send the digital card**. Their own list stays readable at `/list`. Admins keep full
+  access: `/admin`, every client, *Who added what*, filters, verification and the CSV exports are unchanged, and
+  admins can still add and edit at `/list`. Nothing happens until a closing time is set and has passed.
+  `/closed-preview` shows the closed page to any signed-in person at any time.
+- **Send the digital card** (closed page): an editable message (signed with the person's name from the Yondr
+  directory), optional "Dear <first name>", **Copy card** (rich HTML on the clipboard: the animated GIF linked to the
+  card, an *Open your card* button, the message; built by `public/holiday-email.js`, everything escaped), **Open
+  Gmail** (a new message with the subject filled in), **Copy link**, **Download animation (GIF)**, **Download video
+  (MP4)**, and a live preview of what the recipient sees. The card link carries `?from=<name>`, shown on the card
+  as "From <name> at Yondr".
+- **The public card** is the only part of this Worker without sign-in: exactly `/holiday` and the files listed in
+  `CARD_FILES` (`src/holiday.js`) under `/holiday/`, served from `card/` through the `ASSETS` binding
+  (`run_worker_first`, so the Worker decides every request). Static files only, no app data or API, its own strict CSP,
+  `noindex`, long cache for media. `/holiday-preview` (the testing address) redirects there. Its address is one
+  value: `CARD_PUBLIC_URL` in `wrangler.jsonc` (default `https://cards.overyondrdev.com/holiday`).
+- **After the holidays: retire it, don't delete it.** Settings → *Retire the digital card*: `/holiday` becomes a short
+  "This holiday card has ended" page (410), the staff home just says the list is closed, and **/admin, the exports and
+  all client data keep working** (tests in `test/holiday.test.mjs` cover admin access while closed and retired).
+  Untick it to bring the card back. Never delete the D1 data: Yondr Ops backs the database up nightly (and offsite
+  weekly once that is set up).
+
 ## Address checking (`src/address.js`)
 1. Built-in rules always run: required fields, postal-code formats (US, CA, UK, MX and ~25 more), US state/ZIP
    agreement, Canadian provinces, plus safe clean-ups (state names → codes, lost ZIP leading zeros, postcode spacing).
@@ -130,6 +156,9 @@ npx wrangler d1 execute yondr-christmas-cards --local --command \
 | `src/auth.js` | Who is signed in (the Yondr session; `DEV_EMAIL` locally) |
 | `src/yondr-session.js` | Shared Yondr sign-in cookie check (copy of the auth service's `session.js`) |
 | `src/schema.js` / `schema.sql` | D1 tables (applied automatically) |
+| `src/holiday.js` | The public digital card: exact public paths, its headers, the retired page |
+| `card/` | The digital card (static site, served at `/holiday`), the email GIF, poster and MP4 |
+| `public/closed.html`, `closed.js`, `holiday-email.js`, `closing.js` | The closed page, the email builder, Pacific-time helpers |
 | `public/` | Pages, scripts, styles, fonts, brand files and the address spreadsheet (bundled by `scripts/bundle.mjs`) |
 | `scripts/make-template.py` | Rebuilds `public/yondr-christmas-card-list.xlsx` (needs openpyxl) |
 | `test/` | Unit tests (`node --test`) |
