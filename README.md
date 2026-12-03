@@ -205,7 +205,7 @@ saves screenshots); retired (`/holiday` ended, admin
 and exports work); the public card loads signed out with no errors; permissions (signed out, staff, admins vs owners,
 the live site refuses a test session); the layout check (below).
 
-**Layout check** (`e2e/08-layout.spec.mjs`, helper `e2e/layout.mjs`): open and closed, at 375, 768 and 1280 px, the
+**Layout check** (`e2e/08-layout.spec.mjs`, helper `e2e/layout.mjs`, a byte-identical copy of the canonical overyondr-website-v1 `scripts/layout.mjs` (change it there first)): open and closed, at 375, 768 and 1280 px, the
 staff home and list, the add dialog, the closed page (one client picked, many clients), the admin overview, all
 clients, needs verification and settings, and the public card at each stage (pouch, card, *Before you go*, countdown,
 message). Five problems are measured: horizontal scroll; text on artwork or a preview in the same card or the hero; a
