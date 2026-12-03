@@ -44,15 +44,14 @@
 
 <section class="screen" id="prompt">
   <h2>Before you go.</h2>
-  <p id="ask">Put your phone face down for 30 seconds.</p>
-  <button class="btn go" id="start">I&rsquo;m ready</button>
-  <span class="lab" id="askSub">We&rsquo;ll be here when you get back.</span>
+  <p id="ask">10 seconds of holiday reflection.</p>
+  <button class="btn go" id="start">Begin</button>
+  <button class="lab skip" id="skip">Skip</button>
 </section>
-<section class="screen" id="away"><div class="dot"></div><div id="nudge" class="lab">Not yet. The clock restarted.</div></section>
+<section class="screen" id="away"><div id="count" class="count" role="timer" aria-label="Seconds left">10</div><button class="lab skip" id="skipAway">Skip</button></section>
 <section class="screen" id="reveal">
   <svg id="flake" width="112" height="112" viewBox="-60 -60 120 120" aria-hidden="true"></svg>
-  <h2 class="rv" id="r1" style="transition-delay:1.2s"></h2>
-  <p class="rv" style="transition-delay:2.2s">Imagine a whole year of that.</p>
+  <h2 class="rv" id="r1" style="transition-delay:1.2s">10 seconds of holiday reflection.</h2>
   <div id="sign" class="rv" role="img" aria-label="Be Here Now in 2027. Yondr." style="transition-delay:3.4s"></div>
   <span id="from" class="lab rv" hidden></span>
   <div id="rbtns" class="rv" style="transition-delay:4.6s"><button class="btn" id="again">Open it again</button><button class="btn" id="copy">Copy link</button></div>

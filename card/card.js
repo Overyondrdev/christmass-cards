@@ -111,48 +111,31 @@ async function handoff(){
 card.addEventListener('click',()=>{if(state!=='card')return;flipped=!flipped;slide(.35,.06);ctilt.style.transform=`rotateY(${flipped?180:0}deg)`;$('#fliphint').style.opacity=0});
 card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click()}});
 
-/* ---------- put it down ---------- */
-const coarse=matchMedia('(pointer:coarse)').matches;
-let mode='idle';
-const ASK={orient:['Put your phone face down for 30 seconds.','We’ll be here when you get back.'],
-  touch:['Set your phone down. Don’t touch it for 30 seconds.','We’ll be here when you get back.'],
-  desk:['Take your hands off the keyboard and mouse. Look away for 30 seconds.','We’ll be here when you get back.']};
-function setAsk(k){$('#ask').textContent=ASK[k][0];$('#askSub').textContent=ASK[k][1]}
-setAsk(coarse&&'DeviceOrientationEvent' in window?'orient':coarse?'touch':'desk');
+/* ---------- 10 seconds of holiday reflection ---------- */
+// Owner, 3 Dec 2026: a simple 10-second countdown (no phone-down or hands-off detection), a Skip button, then the message.
+const SECONDS=10;
 $('#next').onclick=async()=>{
   state='prompt';cta.classList.remove('on');slide(.8,.06);
   card.style.transition='transform 1.1s cubic-bezier(.6,0,.4,1),opacity .9s';card.style.transform=`translate(${cx}px,${innerHeight+40}px) rotate(-4deg)`;card.style.opacity=0;
-  await wait(800);$('#prompt').classList.add('on');
+  await wait(800);$('#prompt').classList.add('on');$('#start').focus({preventScroll:true});
 };
-let t0,downSince=null,lastIn=0,done=false,armed=0,tick;
-$('#start').onclick=async()=>{
-  ac();mode='idle';
-  if(coarse&&'DeviceOrientationEvent' in window){
-    try{if(typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p==='granted')mode='orient'}else mode='orient'}catch(e){mode='idle'}
-  }
-  if(mode==='orient'){let got=false;const probe=e=>{if(e.beta!=null)got=true};addEventListener('deviceorientation',probe);await wait(600);removeEventListener('deviceorientation',probe);if(!got){mode='idle';setAsk(coarse?'touch':'desk')}}
-  goAway();
-};
-function nudge(txt){const n=$('#nudge');n.textContent=txt;n.classList.add('on');clearTimeout(n._t);n._t=setTimeout(()=>n.classList.remove('on'),2600)}
+let tick=null;
 function goAway(){
   state='away';$('#prompt').classList.remove('on');$('#away').classList.add('on');
-  t0=performance.now();lastIn=t0;armed=t0+1800;done=false;downSince=null;
-  tick=setInterval(()=>{const n=performance.now();if(done)return;
-    if(mode==='orient'){if(downSince&&n-downSince>=30000){done=true;buzz(14)}}
-    else if(n-lastIn>=30000)done=true},200);
+  const count=$('#count');let left=SECONDS;count.textContent=left;
+  const end=performance.now()+SECONDS*1000;
+  tick=setInterval(()=>{const n=Math.max(0,Math.ceil((end-performance.now())/1000));
+    if(n!==left){left=n;count.textContent=n}
+    if(n<=0)reveal()},100);
+  $('#skipAway').focus({preventScroll:true});
 }
-function input(){if(state!=='away'||performance.now()<armed)return;if(mode==='orient')return;if(done)return reveal();lastIn=performance.now();nudge('Not yet. Hands off — the clock restarted.')}
-['pointerdown','pointermove','keydown','wheel','touchstart'].forEach(ev=>addEventListener(ev,input,{passive:true}));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state==='away'&&done)reveal()});
-addEventListener('deviceorientation',e=>{if(state!=='away'||mode!=='orient'||e.beta==null)return;const down=Math.abs(e.beta)>140;
-  if(down){if(!downSince)downSince=performance.now()}else if(Math.abs(e.beta)<110){if(done)reveal();else if(downSince){downSince=null;nudge('Almost. Face down, 30 seconds.')}}});
-function words(s){if(s<60)return s+' seconds';const m=Math.floor(s/60),r=s%60;return m+(m>1?' minutes':' minute')+(r?' '+r+' seconds':'')}
+$('#start').onclick=()=>{ac();goAway()};
+function skip(){if(state==='prompt'){$('#prompt').classList.remove('on');state='away'}reveal()}
+$('#skip').onclick=skip;$('#skipAway').onclick=skip;
 function reveal(){
-  if(state!=='away')return;state='reveal';clearInterval(tick);
-  const s=Math.round((performance.now()-t0)/1000);
-  $('#r1').textContent=words(s)+'. Fully here.';
+  if(state!=='away')return;state='reveal';clearInterval(tick);buzz(14);
   $('#away').classList.remove('on');$('#light').style.opacity=1;
-  setTimeout(()=>{$('#reveal').classList.add('on');tone()},500);
+  setTimeout(()=>{$('#reveal').classList.add('on');tone();$('#again').focus({preventScroll:true})},500);
 }
 /* snowflake drawn as single strokes */
 {let h='';for(let i=0;i<6;i++){const a=i*60,d=(i*.08).toFixed(2);h+=`<g transform="rotate(${a})"><path pathLength="1" style="transition-delay:${d}s" d="M0 -8V-52"/><path pathLength="1" style="transition-delay:${(+d+.35).toFixed(2)}s" d="M-11 -34L0 -23L11 -34"/><path pathLength="1" style="transition-delay:${(+d+.5).toFixed(2)}s" d="M-8 -48L0 -40L8 -48"/></g>`}

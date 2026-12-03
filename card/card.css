@@ -66,3 +66,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #mute{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;z-index:9;padding:10px 12px;min-height:44px}
 .film #hint,.film #mute,.film #cta,.film #grain,.film #light{display:none!important}
 @media (prefers-reduced-motion:reduce){#tilt,#ctilt{transition:none}}
+
+/* 10-second countdown and Skip (owner, 3 Dec 2026) */
+#away{flex-direction:column;gap:28px}
+.count{font-family:Milling,ui-monospace,monospace;font-size:clamp(72px,18vw,140px);line-height:1;color:var(--neon);font-variant-numeric:tabular-nums}
+.skip{background:none;border:0;color:var(--dim);text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:10px 14px}
+.skip:hover,.skip:focus-visible{color:var(--ink)}
+.skip:focus-visible{outline:2px solid var(--neon);outline-offset:3px;border-radius:6px}
