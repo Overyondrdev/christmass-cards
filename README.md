@@ -101,15 +101,24 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   access: `/admin`, every client, *Who added what*, filters, verification and the CSV exports are unchanged, and
   admins can still add and edit at `/list`. Nothing happens until a closing time is set and has passed.
   `/closed-preview` shows the closed page to any signed-in person at any time.
-- **Send the digital card** (closed page): an editable message (signed with the person's name from the Yondr
-  directory) and a live preview of what the recipient sees. 1-2-3: **pick a client** (their own list, name + email
-  where one was entered; it fills in "Dear <first name>" and the email), **Save as Gmail draft** (or **Open Gmail**),
-  then send it from Gmail. The card link carries `?from=<name>`, shown on the card as "From <name> at Yondr".
-  - **Open Gmail** (works without any setup): `mail.google.com/mail/?view=cm&fs=1&to=…&su=…&body=…`, a new message
+- **Send the digital card** (closed page; owner's direction, 3 Dec 2026: streamlined, one primary action per screen,
+  a live preview instead of explanations, extras behind *More options*, help only behind a small "?"). The page is one
+  line of thanks ("Registration is closed. Thank you — you added N clients." + *See your list*), the heading *Send your
+  clients the holiday card*, and two keyboard-operable tabs:
+  - **One client**: *Client* (their own clients; fills the email and "Dear <first name>") and *Email* (or type one),
+    then the live email preview with a small **Edit message** (reveals first name, message, sign-off; prefilled with the
+    default message and their directory name). One primary button: **Create Gmail draft**, or **Open in Gmail** when
+    drafts aren't set up (staff see no setup message; admins see a one-line note in *Settings*). *More options*: Open in
+    Gmail (when drafts are on), Copy card, Copy link, Download animation, Download video.
+  - **Many clients**: a checklist of their clients **with an email** (*Select all*), *Paste addresses* (toggle), a
+    count, and the primary **Create N drafts**; *More options* holds *One draft, everyone in BCC*. When drafts aren't
+    set up: **Copy addresses** (for Bcc) + **Copy card**, with one short line.
+  The card link carries `?from=<name>`, shown on the card as "From <name> at Yondr". Details:
+  - **Open in Gmail** (works without any setup): `mail.google.com/mail/?view=cm&fs=1&to=…&su=…&body=…`, a new message
     with the client's email, the subject and the message as **plain text** with the card link (Gmail links can't carry
     HTML, so no animated picture). Links over 7,000 characters are shortened in the message only; the card link and
     sign-off are always kept (`composeUrl` in `public/gmail.js`).
-  - **Save as Gmail draft**: the full card (animated GIF linked to the card, *Open your card* button, the message;
+  - **Create Gmail draft**: the full card (animated GIF linked to the card, *Open your card* button, the message;
     `buildEmail` in `public/holiday-email.js`, everything escaped) as a draft in the person's **own** Gmail, addressed
     to the client, with *Open the draft in Gmail*. How: Google Identity Services' token client
     (`accounts.google.com/gsi/client`, `public/gmail-auth.js`) asks Google for a short-lived token with the
@@ -118,24 +127,24 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
     text/plain + the HTML, UTF-8, base64; RFC 2047 subject and names; `buildMime` in `public/gmail.js`). **Nothing is
     stored or sent by this app**: the token stays in the page's memory, never reaches our server, and client data goes
     only into the person's own drafts. The app never sends email.
-  - **Send to many** (same page, `#many`): tick clients from their list (those without an email are shown but can't be
-    ticked), and/or paste addresses (one per line, or separated by commas/semicolons; `Name <email>` works). Addresses
+  - **Many clients** (`#many` opens that tab): tick clients (those without an email aren't listed; a line says how many),
+    and/or paste addresses (one per line, or separated by commas/semicolons; `Name <email>` works). Addresses
     are validated and de-duplicated, with a live count (ready / not valid / duplicates). **Create N drafts** makes one
     personalised draft per person ("Dear <first name>," when the name is known), at most **200 per run**, about 2 a
     second, with progress, *Stop*, retries for Gmail's rate limits and a summary (created / skipped invalid / failed /
     not created yet). Created recipients leave the selection, so running it again carries on with the rest. A Google
-    sign-in that expires mid-run stops it cleanly. Alternative: **One draft with everyone in BCC** (To = the sender, no
+    sign-in that expires mid-run stops it cleanly. Alternative (More options): **One draft, everyone in BCC** (To = the sender, no
     "Dear …", up to 100 addresses per draft).
   - **Admins** use the same page for any filtered list: *All clients* → filters (e.g. *Added by*) → **Send the card
-    to these** opens `/closed-preview?scope=all&<filters>#many`, which loads every client and applies exactly the same
+    to these** opens `/closed-preview?scope=all&<filters>#many` on the *Many clients* tab, which loads every client and applies exactly the same
     filters (`public/admin-filters.js`). Staff asking for `scope=all` still get only their own clients (the API decides).
-  - **Copy card** (rich HTML on the clipboard, to paste into Gmail or Outlook), **Copy link**, **Download animation
-    (GIF)** and **Download video (MP4)** are unchanged.
+  - **Copy card** (rich HTML on the clipboard, to paste into Gmail or Outlook), **Copy link** and the GIF/MP4 downloads
+    are under *More options*.
   - **CSP**: only the closed page (`/closed-preview`, and `/` once closed) may load `https://accounts.google.com/gsi/client`
     (script), frame/connect `https://accounts.google.com/gsi/`, its `gsi/style`, and connect to
     `https://gmail.googleapis.com` (`withGmailCsp` in `src/index.js`). Every other page keeps the strict policy.
   - **Setup:** `GOOGLE_GMAIL_CLIENT_ID` in `wrangler.jsonc` (a plain var, not a secret; production and staging). Until
-    it is set, the draft buttons say "Gmail drafts aren't set up yet" and everything else works. The OAuth client is a
+    it is set, staff get *Open in Gmail* / *Copy addresses* + *Copy card* instead, and admins see a note in Settings. The OAuth client is a
     **Web application** client in the Google Cloud project `overyondrdev-sign-in` (internal app, so no Google
     verification), with Authorized JavaScript origins `https://cards.overyondrdev.com` and
     `https://staging-cards.overyondrdev.com`, the Gmail API enabled, and `…/auth/gmail.compose` on the consent screen.
@@ -187,7 +196,7 @@ STAGING_TEST_SESSION_KEY=... npm run seed:staging   # empty staging and fill it 
 The tests (`e2e/`): staff add, edit and remove (archive) a client while open, and an admin restores it; the admin page
 (filters, needs verification, the message dialog, CSV exports, Archived, Settings); closed (closed page, *Copy card*
 with clipboard access, read-only list, the API refuses changes, admins keep access); Gmail (`07-gmail`: client picker,
-*Open Gmail* link, *Save as Gmail draft*, *Send to many* per person and BCC, an expired Google sign-in, admins' filtered
+tabs, *Edit message*, *Open in Gmail* link, *Create Gmail draft*, many drafts per person and BCC, the not-set-up fallback, an expired Google sign-in, admins' filtered
 list, 375px; Google's sign-in script and the Gmail API are **mocked** in the browser, never called; `SCREENSHOT_DIR=…`
 saves screenshots); retired (`/holiday` ended, admin
 and exports work); the public card loads signed out with no errors; permissions (signed out, staff, admins vs owners,

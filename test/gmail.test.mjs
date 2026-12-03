@@ -239,7 +239,7 @@ test('the closed page alone may load Google sign-in and call the Gmail API', asy
   // Once registration closes, "/" is the closed page and gets the Gmail policy too.
   await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('closed', '1')").run();
   const home = await call(env, '/');
-  assert.match(await home.text(), /Send to many/);
+  assert.match(await home.text(), /Many clients/);
   assert.match(home.headers.get('content-security-policy'), /gmail\.googleapis\.com/);
   assert.equal(worker.fetch.length >= 1, true);
 });

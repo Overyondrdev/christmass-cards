@@ -9,9 +9,10 @@ test.afterAll(async () => { await setState('open'); });
 test('closed: the closed page, Copy card, a read-only list, and the server refuses edits', async ({ browser }) => {
   const page = await pageAs(browser, P.sam, { permissions: ['clipboard-read', 'clipboard-write'] });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Registration is closed' })).toBeVisible();
-  await expect(page.locator('[data-count]')).toContainText('3');
-  await page.getByRole('button', { name: /Copy card/ }).click();
+  await expect(page.locator('[data-count]')).toContainText('Registration is closed. Thank you — you added 3 clients.');
+  await expect(page.getByRole('heading', { name: 'Send your clients the holiday card' })).toBeVisible();
+  await page.locator('#panel-one').getByText('More options').click();
+  await page.getByRole('button', { name: 'Copy card' }).click();
   await expect(page.getByText('Copied — paste it into a new email')).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain('Open your card: https://staging-cards.overyondrdev.com/holiday');

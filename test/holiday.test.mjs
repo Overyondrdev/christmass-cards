@@ -115,7 +115,7 @@ test('5:00 pm Pacific on 3 Dec 2026 is 01:00 UTC on 4 Dec', () => {
 test('the staff home switches to the closed page only after the closing time; admins keep access', async () => {
   const DB = fakeD1();
   const env = { ...signedOut, DB, DEV_EMAIL: 'jane@overyondr.com' };
-  const home = async () => (await (await get('/', env)).text()).includes('Registration is <em>closed</em>');
+  const home = async () => (await (await get('/', env)).text()).includes('Send your clients the holiday card');
   const put = (body, e = env) => worker.fetch(new Request(BASE + '/api/admin/settings', { method: 'PUT', body: JSON.stringify(body), headers: { 'content-type': 'application/json', origin: BASE } }), e);
   const add = () => worker.fetch(new Request(BASE + '/api/clients', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json', origin: BASE } }), env);
 
@@ -152,7 +152,7 @@ test('/closed-preview is the closed page for signed-in staff, before and after c
   const env = { ...signedOut, DEV_EMAIL: 'jane@overyondr.com' };
   const res = await get('/closed-preview', env);
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /Send the digital card/);
+  assert.match(await res.text(), /Send your clients the holiday card/);
   // Without a database the home page is the normal page (any problem = not closed).
   assert.match(await (await get('/', env)).text(), /Who should get a Yondr card/);
 });
@@ -236,7 +236,7 @@ test('closing registration and retiring the card keep every client and all admin
   await adminChecks(admin, 'closed:');
   const mine = await (await get('/api/clients', staff)).json();
   assert.equal(mine.items.length, 1, 'staff still see their own clients');
-  assert.match(await (await get('/', staff)).text(), /Registration is <em>closed<\/em>/);
+  assert.match(await (await get('/', staff)).text(), /Send your clients the holiday card/);
   assert.equal((await get('/holiday', visitor)).status, 200, 'the card is live while registration is closed');
 
   // Retired after the holidays.

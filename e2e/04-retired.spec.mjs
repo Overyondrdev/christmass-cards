@@ -14,7 +14,7 @@ test('retired: /holiday has ended; admin and exports keep working', async ({ bro
 
   const staff = await pageAs(browser, P.sam);
   await staff.goto('/');
-  await expect(staff.getByRole('heading', { name: 'Registration is closed' })).toBeVisible();
+  await expect(staff.getByRole('heading', { name: 'The card list is closed for this year' })).toBeVisible();
   await expect(staff.locator('[data-send]')).toBeHidden();
   await staff.context().close();
 
