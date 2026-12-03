@@ -1,4 +1,5 @@
-// The email a colleague pastes into their own Gmail or Outlook to send the digital holiday card.
+// The email a colleague sends from their own Gmail or Outlook with the digital holiday card (pasted, a Gmail compose
+// link, or a Gmail draft built by gmail.js).
 // Plain functions, no DOM: the closed page (closed.js) and the tests (test/holiday.test.mjs) use them.
 // Simple inline-styled HTML (no tables, no classes): pastes cleanly into Gmail and Outlook on the web.
 export const SUBJECT = 'Happy holidays from Yondr';
@@ -32,7 +33,7 @@ const paras = (text) => clean(text, MAX.message).split(/\n{2,}/).map((p) => p.tr
 const P = 'margin:0 0 16px;';
 
 /**
- * { greeting, message, signoff, cardUrl, gifUrl } → { html, text }.
+ * { greeting, message, signoff, cardUrl, gifUrl } → { html, text, intro, outro }.
  * greeting: the recipient's first name ("Dear <name>,"), optional. Every value is escaped.
  */
 export function buildEmail({ greeting = '', message = '', signoff = '', cardUrl = '', gifUrl = '' } = {}) {
@@ -50,13 +51,11 @@ export function buildEmail({ greeting = '', message = '', signoff = '', cardUrl 
     sign.length ? `<p style="${P}">${sign.map(esc).join('<br>')}</p>` : '',
     '</div>',
   ].filter(Boolean).join('');
-  const text = [
-    name ? `Dear ${name},` : '',
-    ...body,
-    link ? `Open your card: ${link}` : '',
-    sign.join('\n'),
-  ].filter(Boolean).join('\n\n');
-  return { html, text };
+  // intro (greeting + message) and outro (card link + sign-off): the Gmail compose link shortens only the intro.
+  const intro = [name ? `Dear ${name},` : '', ...body].filter(Boolean).join('\n\n');
+  const outro = [link ? `Open your card: ${link}` : '', sign.join('\n')].filter(Boolean).join('\n\n');
+  const text = [intro, outro].filter(Boolean).join('\n\n');
+  return { html, text, intro, outro };
 }
 
 export const gmailComposeUrl = (subject = SUBJECT) => 'https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent(subject);
