@@ -1,6 +1,6 @@
 // JSON API at /api/*. Identity = the Yondr Google sign-in (auth.js). Data in D1 (env.DB).
 import { ensureSchema } from './schema.js';
-import { currentUser, roleOf } from './auth.js';
+import { currentUser, roleOf, isOwner } from './auth.js';
 import { cardLinks } from './holiday.js';
 import { verifyMany, verifyAddress, cleanAddress, norm, FIELDS } from './address.js';
 
@@ -68,13 +68,13 @@ export async function registrationState(db) {
   return { closesAt: s.closesAt, closedByTime: s.closedByTime, registrationClosed: s.registrationClosed, cardRetired: s.cardRetired };
 }
 
-async function findDuplicates(db, keys, exceptId = 0) {
+export async function findDuplicates(db, keys, exceptId = 0) {
   const map = new Map();
   const uniq = [...new Set(keys.filter(Boolean))];
   for (let i = 0; i < uniq.length; i += 90) {
     const part = uniq.slice(i, i + 90);
     const { results } = await db.prepare(`SELECT id, name, company, added_by, created_at, dedupe_key FROM clients
-      WHERE dedupe_key IN (${part.map(() => '?').join(',')}) AND id != ?`).bind(...part, exceptId).all();
+      WHERE dedupe_key IN (${part.map(() => '?').join(',')}) AND id != ? AND archived_at IS NULL`).bind(...part, exceptId).all();
     for (const r of results) if (!map.has(r.dedupe_key)) map.set(r.dedupe_key, r);
   }
   return map;
@@ -103,7 +103,7 @@ async function saveClient(req, env, user, isAdmin, id) {
   let existing = null;
   if (id) {
     existing = await env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(id).first();
-    if (!existing || (!isAdmin && existing.added_by !== user.email)) return err(404, 'Not found');
+    if (!existing || (!isAdmin && (existing.added_by !== user.email || existing.archived_at))) return err(404, 'Not found');
   }
   let a = address(b.client);
   const sameAddress = existing && FIELDS.every((f) => (existing[f === 'postal_code' ? 'postal_code' : f] || '') === cleanAddress(a)[f]);
@@ -198,8 +198,14 @@ async function saveBatch(req, env, user) {
 export function listQuery(q, user, isAdmin) {
   const where = [];
   const args = [];
-  if (!(isAdmin && q.get('scope') === 'all')) { where.push('added_by = ?'); args.push(user.email); }
+  const admin = isAdmin && q.get('scope') === 'all';
+  if (!admin) { where.push('added_by = ?'); args.push(user.email); }
   else if (q.get('added_by')) { where.push('added_by = ?'); args.push(q.get('added_by').toLowerCase()); }
+  // Removed clients are archived, never deleted. Hidden by default (and always from staff); admins can ask for
+  // archived=only (just the archived ones) or archived=include (everything).
+  const archived = admin ? q.get('archived') : '';
+  if (archived === 'only') where.push('archived_at IS NOT NULL');
+  else if (archived !== 'include') where.push('archived_at IS NULL');
   const st = (q.get('status') || '').split(',').filter((s) => STATUSES.includes(s));
   if (st.length) { where.push(`status IN (${st.map(() => '?').join(',')})`); args.push(...st); }
   // "Needs verification" (public/admin-filters.js needsVerification): flagged by the address check, not yet checked.
@@ -227,6 +233,8 @@ const CSV_COLS = [
   ['City', 'city'], ['State / region', 'region'], ['Postal code', 'postal_code'], ['Country', 'country_name'], ['Country code', 'country'], ['Email', 'email'],
   ['Notes', 'notes'], ['Department', 'department'], ['Address status', 'status'], ['Added by', 'added_by'], ['Added on', 'created_at'],
 ];
+// Only when archived clients are asked for (archived=only or include): when and by whom each was removed.
+const CSV_ARCHIVED = [['Archived on', 'archived_on'], ['Archived by', 'archived_by']];
 const csvCell = (v) => {
   let s = String(v ?? '');
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // keep spreadsheet formulas from running
@@ -236,11 +244,12 @@ async function exportCsv(url, env, user) {
   const q = new URLSearchParams(url.searchParams); q.set('scope', 'all');
   const { sql, args } = listQuery(q, user, true);
   const { results } = await env.DB.prepare(`SELECT * FROM clients ${sql} ORDER BY country, region, city, name`).bind(...args).all();
-  const lines = [CSV_COLS.map((c) => c[0]).join(',')];
+  const cols = ['only', 'include'].includes(q.get('archived')) ? [...CSV_COLS, ...CSV_ARCHIVED] : CSV_COLS;
+  const lines = [cols.map((c) => c[0]).join(',')];
   const names = new Intl.DisplayNames(['en'], { type: 'region' });
   for (const r of results) {
-    const rec = { ...r, created_at: r.created_at.slice(0, 10), country_name: (() => { try { return names.of(r.country); } catch { return r.country; } })() };
-    lines.push(CSV_COLS.map(([, k]) => csvCell(rec[k])).join(','));
+    const rec = { ...r, created_at: r.created_at.slice(0, 10), archived_on: (r.archived_at || '').slice(0, 10), country_name: (() => { try { return names.of(r.country); } catch { return r.country; } })() };
+    lines.push(cols.map(([, k]) => csvCell(rec[k])).join(','));
   }
   return new Response('﻿' + lines.join('\r\n') + '\r\n', {
     headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store',
@@ -252,17 +261,71 @@ async function overview(env) {
   const [tot, people, recent, uploads, depts] = await env.DB.batch([
     env.DB.prepare(`SELECT COUNT(*) AS total, SUM(status = 'verified') AS verified, SUM(status = 'reviewed') AS reviewed,
       SUM(status = 'needs_review') AS needs_review, SUM(status = 'unverified') AS unverified, COUNT(DISTINCT added_by) AS contributors,
-      COUNT(DISTINCT country) AS countries FROM clients`),
+      COUNT(DISTINCT country) AS countries, (SELECT COUNT(*) FROM clients WHERE archived_at IS NOT NULL) AS archived
+      FROM clients WHERE archived_at IS NULL`),
     env.DB.prepare(`SELECT added_by, COUNT(*) AS total, SUM(status = 'needs_review') AS needs_review, SUM(source = 'bulk') AS bulk,
-      MIN(created_at) AS first_at, MAX(created_at) AS last_at FROM clients GROUP BY added_by ORDER BY total DESC`),
+      MIN(created_at) AS first_at, MAX(created_at) AS last_at FROM clients WHERE archived_at IS NULL GROUP BY added_by ORDER BY total DESC`),
     env.DB.prepare('SELECT * FROM activity ORDER BY created_at DESC, id DESC LIMIT 40'),
     env.DB.prepare('SELECT * FROM uploads ORDER BY created_at DESC LIMIT 50'),
-    env.DB.prepare(`SELECT COALESCE(NULLIF(department, ''), 'Not set') AS department, COUNT(*) AS total FROM clients GROUP BY 1 ORDER BY total DESC`),
+    env.DB.prepare(`SELECT COALESCE(NULLIF(department, ''), 'Not set') AS department, COUNT(*) AS total FROM clients WHERE archived_at IS NULL GROUP BY 1 ORDER BY total DESC`),
   ]);
   return json({
     totals: tot.results[0], contributors: people.results, uploads: uploads.results, departments: depts.results,
     activity: recent.results.map((a) => ({ ...a, detail: JSON.parse(a.detail || '{}') })),
   });
+}
+
+// ------------------------------------------------------------------ admins and owners
+// Every admin can see who has access. Only OWNERS can add or remove admins and make or unmake owners, and there is
+// always at least one owner (the last one can't step down). Every change is written to access_log.
+const changes = (r) => Number((r && r.meta && r.meta.changes) ?? (r && r.changes) ?? 0);
+async function audit(db, actor, action, target) {
+  await db.prepare('INSERT INTO access_log (created_at, actor, action, target) VALUES (?, ?, ?, ?)').bind(now(), actor, action, target).run();
+}
+export async function manageAccess(request, env, user, role, kind, m) {
+  const db = env.DB;
+  if (kind === 'admins' && m === 'GET') {
+    const [admins, log] = await db.batch([
+      db.prepare('SELECT * FROM admins ORDER BY role DESC, added_at'),
+      db.prepare('SELECT * FROM access_log ORDER BY id DESC LIMIT 50'),
+    ]);
+    return json({ admins: admins.results, log: log.results, canManage: isOwner(role) });
+  }
+  if (!isOwner(role)) return err(403, 'Only owners can change who is an admin or an owner.');
+  const b = await request.json().catch(() => ({}));
+  const email = clip(b.email, 254).toLowerCase();
+  if (!/^[^@\s]+@overyondr\.com$/.test(email)) return err(422, 'Use an @overyondr.com email address.');
+  const target = await roleOf(db, email);
+  if (kind === 'admins' && m === 'POST') {
+    const r = await db.prepare('INSERT OR IGNORE INTO admins (email, role, added_by, added_at) VALUES (?, ?, ?, ?)').bind(email, 'admin', user.email, now()).run();
+    if (changes(r)) await audit(db, user.email, 'admin_added', email);
+    return json({ ok: true, added: !!changes(r) });
+  }
+  if (kind === 'admins' && m === 'DELETE') {
+    if (!target) return err(404, 'Not an admin.');
+    if (target === 'owner') return err(403, 'Owners can’t be removed. Make them an admin first.');
+    if (email === user.email) return err(403, 'You can’t remove yourself.');
+    await db.prepare("DELETE FROM admins WHERE email = ? AND role <> 'owner'").bind(email).run();
+    await audit(db, user.email, 'admin_removed', email);
+    return json({ ok: true });
+  }
+  if (kind === 'owners' && m === 'POST') {
+    if (target === 'owner') return json({ ok: true, added: false });
+    if (target) await db.prepare("UPDATE admins SET role = 'owner' WHERE email = ?").bind(email).run();
+    else await db.prepare('INSERT INTO admins (email, role, added_by, added_at) VALUES (?, ?, ?, ?)').bind(email, 'owner', user.email, now()).run();
+    await audit(db, user.email, 'owner_added', email);
+    return json({ ok: true, added: true });
+  }
+  if (kind === 'owners' && m === 'DELETE') {
+    if (target !== 'owner') return err(404, 'Not an owner.');
+    // One statement, so two owners stepping down at once can't leave nobody in charge.
+    const r = await db.prepare(`UPDATE admins SET role = 'admin' WHERE email = ? AND role = 'owner'
+      AND (SELECT COUNT(*) FROM admins WHERE role = 'owner') > 1`).bind(email).run();
+    if (!changes(r)) return err(409, 'There must always be at least one owner. Make someone else an owner first.');
+    await audit(db, user.email, 'owner_removed', email);
+    return json({ ok: true });
+  }
+  return err(404, 'Not found');
 }
 
 // ------------------------------------------------------------------ router
@@ -291,7 +354,7 @@ export async function handleApi(request, env, path) {
       await env.DB.prepare('INSERT INTO users (email, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET last_seen = excluded.last_seen')
         .bind(user.email, ts, ts).run();
       const [mine, u] = await env.DB.batch([
-        env.DB.prepare('SELECT COUNT(*) AS n FROM clients WHERE added_by = ?').bind(user.email),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM clients WHERE added_by = ? AND archived_at IS NULL').bind(user.email),
         env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(user.email),
       ]);
       const me = u.results[0] || {};
@@ -316,11 +379,22 @@ export async function handleApi(request, env, path) {
       if (!id) return err(404, 'Not found');
       if (!parts[2] && m === 'PUT') return saveClient(request, env, user, isAdmin, id);
       if (!parts[2] && m === 'DELETE') {
+        // "Remove" archives the client: hidden from the person's list, the admin list and the exports, but never
+        // deleted (admins can restore it from the Archived filter).
         const c = await env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(id).first();
-        if (!c || (!isAdmin && c.added_by !== user.email)) return err(404, 'Not found');
-        await env.DB.prepare('DELETE FROM clients WHERE id = ?').bind(id).run();
-        await log(env.DB, user.email, 'deleted', id, { name: c.name, added_by: c.added_by });
-        return json({ ok: true });
+        if (!c || (!isAdmin && (c.added_by !== user.email || c.archived_at))) return err(404, 'Not found');
+        if (!c.archived_at) {
+          await env.DB.prepare('UPDATE clients SET archived_at = ?, archived_by = ? WHERE id = ? AND archived_at IS NULL').bind(now(), user.email, id).run();
+          await log(env.DB, user.email, 'archived', id, { name: c.name, added_by: c.added_by });
+        }
+        return json({ ok: true, archived: true });
+      }
+      if (parts[2] === 'restore' && m === 'POST' && isAdmin) {
+        const c = await env.DB.prepare('UPDATE clients SET archived_at = NULL, archived_by = NULL, updated_at = ?, updated_by = ? WHERE id = ? RETURNING *')
+          .bind(now(), user.email, id).first();
+        if (!c) return err(404, 'Not found');
+        await log(env.DB, user.email, 'restored', id, { name: c.name, added_by: c.added_by });
+        return json({ client: row(c) });
       }
       if (parts[2] === 'review' && m === 'POST' && isAdmin) {
         const c = await env.DB.prepare(`UPDATE clients SET status = 'reviewed', reviewed_by = ?, updated_at = ?, updated_by = ? WHERE id = ? RETURNING *`)
@@ -349,23 +423,7 @@ export async function handleApi(request, env, path) {
         await env.DB.batch(stmts.map(([k, v]) => env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(k, v)));
         return json({ settings: await settings(env.DB) });
       }
-      if (parts[1] === 'admins') {
-        if (m === 'GET') return json({ admins: (await env.DB.prepare('SELECT * FROM admins ORDER BY added_at').all()).results });
-        const b = await request.json().catch(() => ({}));
-        const email = clip(b.email, 254).toLowerCase();
-        if (!/^[^@\s]+@overyondr\.com$/.test(email)) return err(422, 'Use an @overyondr.com email address.');
-        if (m === 'POST') {
-          await env.DB.prepare('INSERT OR IGNORE INTO admins (email, role, added_by, added_at) VALUES (?, ?, ?, ?)').bind(email, 'admin', user.email, now()).run();
-          return json({ ok: true });
-        }
-        if (m === 'DELETE') {
-          const target = await roleOf(env.DB, email);
-          if (target === 'owner') return err(403, 'Owners can’t be removed here.');
-          if (email === user.email) return err(403, 'You can’t remove yourself.');
-          await env.DB.prepare('DELETE FROM admins WHERE email = ?').bind(email).run();
-          return json({ ok: true });
-        }
-      }
+      if (parts[1] === 'admins' || parts[1] === 'owners') return manageAccess(request, env, user, role, parts[1], m);
     }
   } catch (e) {
     console.error(e);

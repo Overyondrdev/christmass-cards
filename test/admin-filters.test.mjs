@@ -97,14 +97,17 @@ test('copied list has addresses and issues but no client emails', () => {
   assert.equal(text, 'Client 1 — Example Org\n  1 Example St, Springfield\n  ! Check the ZIP.\n  Added by sam.example@overyondr.com');
 });
 
-test('server list/export query: verify=1 adds the same rule, other params unchanged', () => {
+test('server list/export query: verify=1 adds the same rule, other params unchanged; archived are hidden by default', () => {
   const admin = { email: 'admin.example@overyondr.com' };
   const q = (s) => listQuery(new URLSearchParams(s), admin, true);
-  assert.deepEqual(q('scope=all'), { sql: '', args: [] });
+  const live = 'archived_at IS NULL';
+  assert.deepEqual(q('scope=all'), { sql: `WHERE ${live}`, args: [] });
   assert.deepEqual(q('scope=all&verify=1&added_by=Alex.Example@overyondr.com'),
-    { sql: "WHERE added_by = ? AND status = 'needs_review'", args: ['alex.example@overyondr.com'] });
-  assert.deepEqual(q('scope=all&verify=0'), { sql: '', args: [] });
-  // Non-admins still only ever see their own clients.
-  assert.deepEqual(listQuery(new URLSearchParams('scope=all&verify=1'), admin, false),
-    { sql: "WHERE added_by = ? AND status = 'needs_review'", args: ['admin.example@overyondr.com'] });
+    { sql: `WHERE added_by = ? AND ${live} AND status = 'needs_review'`, args: ['alex.example@overyondr.com'] });
+  assert.deepEqual(q('scope=all&verify=0'), { sql: `WHERE ${live}`, args: [] });
+  assert.deepEqual(q('scope=all&archived=only'), { sql: 'WHERE archived_at IS NOT NULL', args: [] });
+  assert.deepEqual(q('scope=all&archived=include'), { sql: '', args: [] });
+  // Non-admins still only ever see their own clients, and never archived ones.
+  assert.deepEqual(listQuery(new URLSearchParams('scope=all&verify=1&archived=include'), admin, false),
+    { sql: `WHERE added_by = ? AND ${live} AND status = 'needs_review'`, args: ['admin.example@overyondr.com'] });
 });

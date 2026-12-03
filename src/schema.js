@@ -25,7 +25,9 @@ export const SCHEMA = [
     source TEXT NOT NULL DEFAULT 'single', -- single | bulk
     upload_id INTEGER,
     dedupe_key TEXT NOT NULL,
-    department TEXT                     -- Yondr department the client is sent on behalf of
+    department TEXT,                    -- Yondr department the client is sent on behalf of
+    archived_at TEXT,                   -- set when someone removes the client: hidden, never deleted; admins can restore
+    archived_by TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS clients_added_by ON clients(added_by, created_at)`,
   `CREATE INDEX IF NOT EXISTS clients_dedupe ON clients(dedupe_key)`,
@@ -40,7 +42,7 @@ export const SCHEMA = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,
     actor TEXT NOT NULL,
-    action TEXT NOT NULL,               -- added | imported | edited | deleted | reviewed
+    action TEXT NOT NULL,               -- added | imported | edited | deleted (old) | archived | restored | reviewed
     client_id INTEGER,
     detail TEXT NOT NULL DEFAULT '{}'
   )`,
@@ -77,6 +79,14 @@ export const SCHEMA = [
     expires_at TEXT NOT NULL,
     last_seen TEXT NOT NULL
   )`,
+  // Who changed the admin list and the owners (append-only audit, shown on the admin page's Admins tab).
+  `CREATE TABLE IF NOT EXISTS access_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,               -- admin_added | admin_removed | owner_added | owner_removed
+    target TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS verify_cache (
     key TEXT PRIMARY KEY,
     result TEXT NOT NULL,
@@ -85,7 +95,7 @@ export const SCHEMA = [
 ];
 
 // Columns added after the first release (CREATE TABLE IF NOT EXISTS doesn't add them to existing tables).
-const ADDED_COLUMNS = [['clients', 'department', 'TEXT']];
+const ADDED_COLUMNS = [['clients', 'department', 'TEXT'], ['clients', 'archived_at', 'TEXT'], ['clients', 'archived_by', 'TEXT']];
 
 async function apply(db) {
   await db.batch(SCHEMA.map((s) => db.prepare(s)));

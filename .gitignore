@@ -3,6 +3,8 @@ node_modules/
 dist/
 .wrangler/
 src/static.generated.js
+src/card.generated.js
+wrangler.staging.generated.json
 
 # Local secrets and settings (never commit)
 .dev.vars

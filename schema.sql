@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS clients (
     source TEXT NOT NULL DEFAULT 'single', -- single | bulk
     upload_id INTEGER,
     dedupe_key TEXT NOT NULL,
-    department TEXT                     -- Yondr department the client is sent on behalf of
+    department TEXT,                    -- Yondr department the client is sent on behalf of
+    archived_at TEXT,                   -- set when someone removes the client: hidden, never deleted; admins can restore
+    archived_by TEXT
   );
 
 CREATE INDEX IF NOT EXISTS clients_added_by ON clients(added_by, created_at);
@@ -42,7 +44,7 @@ CREATE TABLE IF NOT EXISTS activity (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,
     actor TEXT NOT NULL,
-    action TEXT NOT NULL,               -- added | imported | edited | deleted | reviewed
+    action TEXT NOT NULL,               -- added | imported | edited | deleted (old) | archived | restored | reviewed
     client_id INTEGER,
     detail TEXT NOT NULL DEFAULT '{}'
   );
@@ -84,6 +86,14 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     last_seen TEXT NOT NULL
+  );
+
+CREATE TABLE IF NOT EXISTS access_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,               -- admin_added | admin_removed | owner_added | owner_removed
+    target TEXT NOT NULL
   );
 
 CREATE TABLE IF NOT EXISTS verify_cache (

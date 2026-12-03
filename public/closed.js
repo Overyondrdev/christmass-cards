@@ -96,6 +96,12 @@ async function boot() {
   $('[data-message]').value = defaultMessage();
   $('[data-signoff]').value = defaultSignoff(state.name);
   render();
+  // Buttons work straight away; the directory lookup below can be slow and must never hold them up.
+  $('[data-form]').addEventListener('input', render);
+  $('[data-form]').addEventListener('submit', (e) => e.preventDefault());
+  $('[data-reset]').onclick = () => { $('[data-message]').value = defaultMessage(); $('[data-signoff]').value = defaultSignoff(state.name); render(); };
+  $('[data-copy-card]').onclick = copyCard;
+  $('[data-copy-link]').onclick = copyLink;
   // Better name from the directory, unless they already changed the sign-off.
   const name = await directoryName(me.data.email);
   if (name && name !== state.name) {
@@ -104,11 +110,5 @@ async function boot() {
     if (untouched) $('[data-signoff]').value = defaultSignoff(name);
     render();
   }
-
-  $('[data-form]').addEventListener('input', render);
-  $('[data-form]').addEventListener('submit', (e) => e.preventDefault());
-  $('[data-reset]').onclick = () => { $('[data-message]').value = defaultMessage(); $('[data-signoff]').value = defaultSignoff(state.name); render(); };
-  $('[data-copy-card]').onclick = copyCard;
-  $('[data-copy-link]').onclick = copyLink;
 }
 boot();

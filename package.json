@@ -8,14 +8,19 @@
   "scripts": {
     "dev": "wrangler dev",
     "build": "node scripts/bundle.mjs",
-    "check": "for f in src/*.js public/*.js card/*.js scripts/*.mjs; do node --check \"$f\" || exit 1; done && node scripts/secret-scan.mjs",
+    "check": "for f in src/*.js public/*.js card/*.js scripts/*.mjs e2e/*.mjs; do node --check \"$f\" || exit 1; done && node scripts/secret-scan.mjs && node scripts/check-staging.mjs",
     "test": "node scripts/bundle.mjs && node --test \"test/*.test.mjs\"",
     "verify": "npm run check && npm test && wrangler deploy --dry-run --outdir dist",
     "deploy": "wrangler deploy",
     "template": "python3 scripts/make-template.py",
-    "schema": "node scripts/schema-sql.mjs > schema.sql"
+    "schema": "node scripts/schema-sql.mjs > schema.sql",
+    "check:staging": "node scripts/check-staging.mjs",
+    "deploy:staging": "node scripts/deploy-staging.mjs && node scripts/after-staging-deploy.mjs",
+    "seed:staging": "node scripts/seed-staging.mjs",
+    "e2e:staging": "playwright test --config e2e/playwright.config.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "wrangler": "^4.168.0"
   },
   "engines": {
