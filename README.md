@@ -102,14 +102,17 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   admins can still add and edit at `/list`. Nothing happens until a closing time is set and has passed.
   `/closed-preview` shows the closed page to any signed-in person at any time.
 - **Send the digital card** (closed page; owner's direction, 3 Dec 2026: streamlined, one primary action per screen,
-  a live preview instead of explanations, extras behind *More options*, help only behind a small "?"). The page is one
-  line of thanks ("Registration is closed. Thank you — you added N clients." + *See your list*), the heading *Send your
-  clients the holiday card*, and two keyboard-operable tabs:
+  a live preview instead of explanations, help only behind a small "?"; 3 Dec follow-up: the hero is back, the other
+  ways to share and the One / Many choice are prominent). The page is the dark-green hero ("Christmas 2026 card list",
+  "Registration is *closed*", "You added N clients. Thank you!", *See the clients you added*; compact on phones), the
+  heading *Send your clients the holiday card*, and a two-option selector: two large cards side by side (stacked at
+  375px), **One client** / **Many clients**, with icons and a check on the selected one (ARIA tabs; arrows, Home, End):
   - **One client**: *Client* (their own clients; fills the email and "Dear <first name>") and *Email* (or type one),
     then the live email preview with a small **Edit message** (reveals first name, message, sign-off; prefilled with the
     default message and their directory name). One primary button: **Create Gmail draft**, or **Open in Gmail** when
-    drafts aren't set up (staff see no setup message; admins see a one-line note in *Settings*). *More options*: Open in
-    Gmail (when drafts are on), Copy card, Copy link, Download animation, Download video.
+    drafts aren't set up (staff see no setup message; admins see a one-line note in *Settings*). Right under it, always
+    visible, *Or share it another way*: secondary pill buttons with icons for Open in Gmail (when drafts are on), Copy
+    card, Copy link, Download animation, Download video.
   - **Many clients**: a checklist of their clients **with an email** (*Select all*), *Paste addresses* (toggle), a
     count, and the primary **Create N drafts**; *More options* holds *One draft, everyone in BCC*. When drafts aren't
     set up: **Copy addresses** (for Bcc) + **Copy card**, with one short line.
@@ -139,7 +142,7 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
     to these** opens `/closed-preview?scope=all&<filters>#many` on the *Many clients* tab, which loads every client and applies exactly the same
     filters (`public/admin-filters.js`). Staff asking for `scope=all` still get only their own clients (the API decides).
   - **Copy card** (rich HTML on the clipboard, to paste into Gmail or Outlook), **Copy link** and the GIF/MP4 downloads
-    are under *More options*.
+    are under *Or share it another way*, always visible.
   - **CSP**: only the closed page (`/closed-preview`, and `/` once closed) may load `https://accounts.google.com/gsi/client`
     (script), frame/connect `https://accounts.google.com/gsi/`, its `gsi/style`, and connect to
     `https://gmail.googleapis.com` (`withGmailCsp` in `src/index.js`). Every other page keeps the strict policy.
@@ -196,7 +199,7 @@ STAGING_TEST_SESSION_KEY=... npm run seed:staging   # empty staging and fill it 
 The tests (`e2e/`): staff add, edit and remove (archive) a client while open, and an admin restores it; the admin page
 (filters, needs verification, the message dialog, CSV exports, Archived, Settings); closed (closed page, *Copy card*
 with clipboard access, read-only list, the API refuses changes, admins keep access); Gmail (`07-gmail`: client picker,
-tabs, *Edit message*, *Open in Gmail* link, *Create Gmail draft*, many drafts per person and BCC, the not-set-up fallback, an expired Google sign-in, admins' filtered
+One / Many selector, *Edit message*, *Open in Gmail* link, *Create Gmail draft*, many drafts per person and BCC, the not-set-up fallback, an expired Google sign-in, admins' filtered
 list, 375px; Google's sign-in script and the Gmail API are **mocked** in the browser, never called; `SCREENSHOT_DIR=…`
 saves screenshots); retired (`/holiday` ended, admin
 and exports work); the public card loads signed out with no errors; permissions (signed out, staff, admins vs owners,

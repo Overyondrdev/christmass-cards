@@ -88,8 +88,8 @@ test('one client: pick, live preview, Edit message, Create Gmail draft makes the
   const page = await pageAs(browser, P.sam);
   const drafts = await mockGoogle(page);
   await page.goto('/');
-  await expect(page.locator('[data-count]')).toContainText('Thank you — you added 3 clients.');
-  // Tabs: keyboard arrows move between them.
+  await expect(page.locator('[data-count]')).toHaveText('You added 3 clients. Thank you!');
+  // One / Many selector (tabs): keyboard arrows move between them.
   await page.getByRole('tab', { name: 'One client' }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Many clients' })).toHaveAttribute('aria-selected', 'true');
@@ -102,8 +102,9 @@ test('one client: pick, live preview, Edit message, Create Gmail draft makes the
   await picker.selectOption({ label: AVERY });
   await expect(page.locator('[data-to]')).toHaveValue('avery@northwind.example');
   await expect(page.locator('[data-preview]')).toContainText('Dear Avery,');
-  // One primary action; Open in Gmail (pre-filled) waits under More options.
+  // One primary action; Open in Gmail (pre-filled) sits with the other ways to share, visible.
   await expect(page.locator('.send-actions .btn-primary:visible')).toHaveCount(1);
+  await expect(page.locator('[data-gmail]')).toBeVisible();
   const href = new URL(await page.locator('[data-gmail]').getAttribute('href'));
   expect(href.searchParams.get('to')).toBe('avery@northwind.example');
   expect(href.searchParams.get('su')).toBe('Happy holidays from Yondr');
