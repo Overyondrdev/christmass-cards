@@ -415,6 +415,9 @@ function settings(v) {
     <label class="switch"><input type="checkbox" data-s="closed" ${s.closed ? 'checked' : ''} /> Close the list now (same as the time passing)</label>
     <label class="switch"><input type="checkbox" data-s="card_retired" ${s.cardRetired ? 'checked' : ''} /> Retire the digital card (after the holidays)</label>
     <p class="sub retire-note">The public card then shows “This holiday card has ended” and the staff page just says the list is closed. Nothing is deleted: this admin page, the exports and every client stay available. Untick to bring the card back.</p>
+    <p class="sub gmail-setup" data-gmail-setup>${state.me.gmailClientId
+      ? 'Gmail drafts: on. Staff can create Gmail drafts of the card from the send page.'
+      : 'Gmail drafts: not set up yet. Staff see “Open in Gmail” instead. To turn drafts on, set <code>GOOGLE_GMAIL_CLIENT_ID</code> (README, “Send the digital card”).'}</p>
     <div><button class="btn btn-primary" type="button" data-save-settings>Save settings</button></div>
   </div>`;
   $('[data-save-settings]', v).onclick = async () => {
