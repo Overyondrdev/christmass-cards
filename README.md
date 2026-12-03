@@ -203,7 +203,17 @@ One / Many selector, *Edit message*, *Open in Gmail* link, *Create Gmail draft*,
 list, 375px; Google's sign-in script and the Gmail API are **mocked** in the browser, never called; `SCREENSHOT_DIR=…`
 saves screenshots); retired (`/holiday` ended, admin
 and exports work); the public card loads signed out with no errors; permissions (signed out, staff, admins vs owners,
-the live site refuses a test session).
+the live site refuses a test session); the layout check (below).
+
+**Layout check** (`e2e/08-layout.spec.mjs`, helper `e2e/layout.mjs`): open and closed, at 375, 768 and 1280 px, the
+staff home and list, the add dialog, the closed page (one client picked, many clients), the admin overview, all
+clients, needs verification and settings, and the public card at each stage (pouch, card, *Before you go*, countdown,
+message). Five problems are measured: horizontal scroll; text on artwork or a preview in the same card or the hero; a
+heading, label, button or link clipped without an ellipsis; anything to read or press in the strip at the right edge
+where the feedback tab sits (not on the public card, which has no tab); something sticking out of its card. It
+measures boxes, not pixels, so it is deterministic. The rule behind it (overyondr-website-v1 handbook 13): previews
+and text never overlap, and pages leave room for the feedback tab (`--tab-room` in `public/app.css`: 52 px, 40 px on
+phones).
 
 **How the test sign-in stays out of production.** A test session is an ordinary Yondr session token in its own cookie,
 `yondr_test_session` (staging host only), signed with a staging-only key pair: the public key is the

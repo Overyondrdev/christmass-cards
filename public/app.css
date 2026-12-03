@@ -16,6 +16,8 @@
   --serif: 'Fraunces', Georgia, serif; --sans: 'Inter Tight', 'Helvetica Neue', Arial, sans-serif;
   --r: 18px; --r-sm: 12px; --ease: cubic-bezier(.2, .7, .2, 1);
   --shadow: 0 1px 2px rgb(28 48 11 / .06), 0 8px 24px -12px rgb(28 48 11 / .18);
+  /* The room the feedback tab (fixed to the right edge, ~40 px wide) needs: content never sits under it (handbook 13). */
+  --pad-x: clamp(16px, 4vw, 48px); --tab-room: 52px;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -471,7 +473,7 @@ td.addr { min-width: 220px; }
 }
 @media (max-width: 760px) {
   .steps { grid-template-columns: 1fr; gap: 12px; }
-  .ornaments { width: 130px; right: -34px; opacity: .3; }
+  .ornaments { display: none; } /* on phones they would hang behind the heading: text never sits on artwork */
   .deadline { flex-wrap: wrap; }
   .dl-count { margin-left: 50px; }
   .client { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px 14px; padding: 14px; }
@@ -666,3 +668,12 @@ details.more[open] > summary { margin-bottom: 10px; }
   .field input, .field select, .field textarea { font-size: 16px; }
 }
 .send-form .field input, .send-form .field select { height: 44px; }
+
+/* Room for the feedback tab (handbook 13: previews and text never overlap; leave room for the feedback tab). Sections
+   whose content reaches the right edge keep at least --tab-room clear there; wide screens need nothing extra. */
+/* Full-width sections with content centred at 1180 px (760 px for the closed page, which never comes close). */
+.hero, .send-wrap { padding-right: max(var(--pad-x), calc(var(--tab-room) - max(0px, (100% - 1180px) / 2 - var(--pad-x)))); }
+/* Sections that are themselves centred at 1180 / 1320 px. */
+.list-wrap, .foot { padding-right: max(var(--pad-x), calc(var(--tab-room) - max(0px, (100% - 1180px) / 2))); }
+.admin-wrap { padding-right: max(clamp(16px, 3vw, 40px), calc(var(--tab-room) - max(0px, (100% - 1320px) / 2))); }
+@media (max-width: 480px) { :root { --tab-room: 40px; } } /* the tab is narrower on phones */
