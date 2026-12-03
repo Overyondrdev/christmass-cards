@@ -27,11 +27,21 @@
   </header>
 
   <p class="preview-note" data-preview-note hidden>Preview: once registration closes, this page replaces the add-clients page for staff.</p>
+  <section class="hero hero-closed" aria-labelledby="hero-title">
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow"><span data-year>Christmas</span> card list</p>
+        <h1 id="hero-title">Registration is <em>closed</em></h1>
+        <p class="count-note" data-count role="status"></p>
+        <p class="closed-links" data-list-row hidden><a href="/list">See the clients you added</a></p>
+      </div>
+    </div>
+  </section>
+
   <main id="send" class="send-wrap" tabindex="-1" aria-labelledby="send-title">
-    <p class="closed-line" data-count role="status">Registration is closed.</p>
     <p class="admin-scope" data-scope-note hidden></p>
     <div class="send-title-row">
-      <h1 id="send-title">Send your clients the holiday card</h1>
+      <h2 id="send-title">Send your clients the holiday card</h2>
       <button class="help-btn" type="button" popovertarget="send-help" aria-label="How it works">?</button>
       <div id="send-help" class="help-pop" popover>
         <p><b>Create Gmail draft</b> puts the card, with its animated picture, into a draft in your own Gmail. Open it, check it, press Send. Nothing is sent for you.</p>
@@ -41,12 +51,20 @@
     </div>
 
     <div data-send>
-      <div class="tabs send-tabs" role="tablist" aria-label="Who to send to">
-        <button role="tab" type="button" id="tab-one" aria-controls="panel-one" aria-selected="true">One client</button>
-        <button role="tab" type="button" id="tab-many" aria-controls="panel-many" aria-selected="false" tabindex="-1">Many clients</button>
+      <div class="modes" role="tablist" aria-label="Who to send to">
+        <button class="mode" role="tab" type="button" id="tab-one" aria-controls="panel-one" aria-selected="true" aria-labelledby="tab-one-t" aria-describedby="tab-one-d">
+          <span class="mode-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+          <span class="mode-text"><b id="tab-one-t">One client</b><small id="tab-one-d">Pick a client and send a personal email</small></span>
+          <span class="mode-check" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="mode" role="tab" type="button" id="tab-many" aria-controls="panel-many" aria-selected="false" tabindex="-1" aria-labelledby="tab-many-t" aria-describedby="tab-many-d">
+          <span class="mode-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3.5" stroke="currentColor" stroke-width="2"/><path d="M2.5 19.5c1.2-3 3.6-4.5 6.5-4.5s5.3 1.5 6.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 15.3c1.6.7 2.8 2.1 3.5 4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+          <span class="mode-text"><b id="tab-many-t">Many clients</b><small id="tab-many-d">Send to a list at once</small></span>
+          <span class="mode-check" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
       </div>
 
-      <section class="tab-panel" role="tabpanel" id="panel-one" aria-labelledby="tab-one">
+      <section class="tab-panel" role="tabpanel" id="panel-one" aria-labelledby="tab-one-t">
         <form class="send-form" data-form novalidate>
           <div class="two">
             <label class="field" data-client-field hidden><span>Client</span>
@@ -79,20 +97,20 @@
           </div>
           <div class="draft-status" data-draft-status role="status" aria-live="polite"></div>
 
-          <details class="more">
-            <summary>More options</summary>
+          <div class="share-more" role="group" aria-labelledby="share-title">
+            <h3 class="share-title" id="share-title">Or share it another way</h3>
             <div class="btn-row">
-              <a class="btn btn-sm" data-gmail href="https://mail.google.com/mail/?view=cm&amp;fs=1" target="_blank" rel="noopener" hidden>Open in Gmail<span class="sr"> (opens in a new tab)</span></a>
-              <button class="btn btn-sm" type="button" data-copy-card>Copy card</button>
-              <button class="btn btn-sm" type="button" data-copy-link>Copy link</button>
-              <a class="btn btn-sm" data-dl-gif href="#" download="yondr-holiday-card.gif">Download animation</a>
-              <a class="btn btn-sm" data-dl-mp4 href="#" download="yondr-holiday-card.mp4">Download video</a>
+              <a class="btn" data-gmail href="https://mail.google.com/mail/?view=cm&amp;fs=1" target="_blank" rel="noopener" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="m4 7 8 6 8-6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Open in Gmail<span class="sr"> (opens in a new tab)</span></a>
+              <button class="btn" type="button" data-copy-card><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2"/></svg>Copy card</button>
+              <button class="btn" type="button" data-copy-link><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Copy link</button>
+              <a class="btn" data-dl-gif href="#" download="yondr-holiday-card.gif"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download animation</a>
+              <a class="btn" data-dl-mp4 href="#" download="yondr-holiday-card.mp4"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download video</a>
             </div>
-          </details>
+          </div>
         </form>
       </section>
 
-      <section class="tab-panel many" role="tabpanel" id="panel-many" aria-labelledby="tab-many" data-many hidden>
+      <section class="tab-panel many" role="tabpanel" id="panel-many" aria-labelledby="tab-many-t" data-many hidden>
         <div class="many-head">
           <button class="btn btn-sm" type="button" data-many-all>Select all</button>
           <button class="linkbtn" type="button" data-many-none>Clear</button>

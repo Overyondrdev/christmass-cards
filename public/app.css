@@ -563,20 +563,49 @@ fieldset.closes legend small { font-weight: 400; color: var(--moss); }
 .settings > * { min-width: 0; }
 .note-box.season { overflow-wrap: anywhere; }
 
-/* Send the card (closed page, public/closed.js): one line of thanks, two tabs, one primary action each, a live
-   preview instead of explanations, and everything else behind "More options". */
+/* Send the card (closed page, public/closed.js): the dark-green hero with the thanks, a two-option One / Many
+   selector, one primary action each, a live preview instead of explanations, and the other ways to share in plain
+   sight under the primary action. */
 .send-wrap > * { max-width: 760px; }
-.closed-line { margin: 0 auto 18px; padding: 10px 14px; border-radius: var(--r-sm); background: var(--ok-bg); color: #245a10; font-size: 15px; }
-.closed-line a { margin-left: 6px; color: var(--forest); font-weight: 600; text-underline-offset: 3px; }
+.hero-closed { padding-bottom: clamp(32px, 5vw, 56px); }
+.hero-closed .hero-inner { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+.hero-closed h1 { margin-bottom: 14px; }
+.count-note { margin: 0 0 8px; font-size: 17px; color: var(--ow); }
+.count-note b { color: var(--lichen); font-weight: 700; }
+.closed-links { margin: 0; font-size: 15px; }
+.closed-links a { color: var(--lichen); font-weight: 600; text-underline-offset: 3px; }
+.closed-links a:focus-visible { outline-color: var(--lichen); }
+@media (max-width: 520px) {
+  .hero-closed { padding-top: 24px; padding-bottom: 24px; }
+  .hero-closed .eyebrow { margin-bottom: 8px; font-size: 12px; }
+  .hero-closed h1 { font-size: 2rem; margin-bottom: 10px; }
+  .count-note { font-size: 16px; margin-bottom: 4px; }
+}
 .send-title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; position: relative; }
-.send-title-row h1, .retired-title { margin: 0; font: 500 clamp(1.6rem, 3.2vw, 2.2rem)/1.15 var(--serif); color: var(--forest); }
+.send-title-row h2, .retired-title { margin: 0; font: 500 clamp(1.6rem, 3.2vw, 2.2rem)/1.15 var(--serif); color: var(--forest); }
 .help-btn { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--card); color: var(--forest); font: 700 14px/1 var(--sans); cursor: pointer; }
 .help-btn:hover { border-color: var(--forest); }
 .help-pop { margin: auto; max-width: min(420px, calc(100vw - 32px)); padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ob); box-shadow: var(--shadow); font-size: 15px; }
 .help-pop::backdrop { background: rgb(20 30 10 / .35); }
 .help-pop p { margin: 0 0 10px; }
-.send-tabs { margin-bottom: 20px; }
 .tabs button:focus-visible { outline: 3px solid var(--forest); outline-offset: -3px; }
+/* One / Many: two large selectable cards (role="tab"; arrows move between them). */
+.modes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 24px; }
+.mode { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 16px; text-align: left; cursor: pointer;
+  border: 1.5px solid var(--line-2); border-radius: var(--r); background: var(--card); color: var(--forest); font: inherit;
+  transition: border-color .2s, box-shadow .2s; }
+.mode:hover { border-color: var(--forest); background: #fbfdf5; }
+.mode-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--mist); color: var(--forest); }
+.mode-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.mode-text b { font-size: 17px; font-weight: 700; }
+.mode-text small { font-size: 14px; color: var(--moss); line-height: 1.35; }
+.mode-check { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line-2); color: transparent; }
+.mode[aria-selected="true"] { background: var(--forest); border-color: var(--forest); color: var(--ow); box-shadow: var(--shadow); }
+.mode[aria-selected="true"] .mode-icon { background: rgb(218 255 107 / .16); color: var(--lichen); }
+.mode[aria-selected="true"] .mode-text small { color: rgb(244 249 209 / .82); }
+.mode[aria-selected="true"] .mode-check { background: var(--lichen); border-color: var(--lichen); color: var(--forest); }
+.mode:focus-visible { outline: 3px solid var(--forest); outline-offset: 3px; }
+@media (max-width: 520px) { .modes { grid-template-columns: 1fr; gap: 8px; margin-bottom: 20px; } .mode { min-height: 64px; padding: 12px 14px; } }
 .send-form { display: grid; gap: 16px; }
 .send-form .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .send-form .field textarea { min-height: 0; }
@@ -595,6 +624,9 @@ fieldset.closes legend small { font-weight: 400; color: var(--moss); }
 .draft-note { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--mist); color: var(--forest); font-size: 15px; overflow-wrap: anywhere; }
 .draft-note.ok { background: var(--ok-bg); color: #245a10; }
 .draft-note.bad { background: var(--danger-bg); color: var(--danger); font-weight: 600; }
+.share-more { display: grid; gap: 10px; }
+.share-title { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--moss); }
+.share-more .btn svg { flex: none; }
 details.more { border-top: 1px solid var(--mist); padding-top: 12px; }
 details.more > summary { cursor: pointer; width: max-content; font-weight: 600; font-size: 15px; color: var(--forest); padding: 6px 0; }
 details.more > summary:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; border-radius: 4px; }
@@ -628,6 +660,9 @@ details.more[open] > summary { margin-bottom: 10px; }
 @media (max-width: 520px) {
   .send-form .two { grid-template-columns: 1fr; }
   .send-actions .btn { flex: 1 1 100%; min-width: 0; }
+  .share-more .btn-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .share-more .btn-row .btn { min-width: 0; padding: 0 12px; }
+  .share-more [data-gmail], .share-more [data-dl-gif], .share-more [data-dl-mp4] { grid-column: 1 / -1; }
   .field input, .field select, .field textarea { font-size: 16px; }
 }
 .send-form .field input, .send-form .field select { height: 44px; }

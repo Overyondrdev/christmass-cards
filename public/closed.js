@@ -1,10 +1,10 @@
-// "Registration is closed" page: a one-line thank-you, then sending the digital holiday card from the person's own
+// "Registration is closed" page: the dark-green hero (thank-you with the person's count), then sending the digital holiday card from the person's own
 // Gmail. Served at /closed-preview, and at / once registration has closed (src/index.js). The card's public address
 // comes from the API (CARD_PUBLIC_URL), never hard-coded here.
 //   One client:   pick a client (or type an email) → live preview (Edit message reveals the fields) → one primary
 //                 button: "Create Gmail draft" (gmail.js + gmail-auth.js; needs GOOGLE_GMAIL_CLIENT_ID), or
-//                 "Open in Gmail" (a pre-filled compose link) when drafts aren't set up. More options: Copy card,
-//                 Copy link, downloads.
+//                 "Open in Gmail" (a pre-filled compose link) when drafts aren't set up. Under it, always visible,
+//                 "Or share it another way": Copy card, Copy link, downloads.
 //   Many clients: tick clients with an email and/or paste addresses → "Create N drafts" (one personalised draft each,
 //                 or one BCC draft under More options). Not set up: "Copy addresses" + "Copy card".
 // Admins coming from /admin's "Send the card to these" get that filtered list. Client data goes nowhere except into
@@ -84,7 +84,7 @@ function setupSignout(via) {
   b.onclick = () => { location.href = 'https://auth.overyondrdev.com/logout?return=' + encodeURIComponent(location.origin + '/'); };
 }
 
-// ------------------------------------------------------------------ tabs (keyboard: arrows, Home, End)
+// ------------------------------------------------------------------ One / Many selector: tabs (keyboard: arrows, Home, End)
 function setupTabs() {
   const tabs = $$('[role="tab"]');
   const select = (t, focus = true) => {
@@ -149,7 +149,7 @@ function setupGmail() {
   // One primary action: "Create Gmail draft" when drafts are set up, else "Open in Gmail" (no setup message for staff).
   $('[data-draft]').hidden = !on;
   $('[data-gmail-primary]').hidden = on;
-  $('[data-gmail]').hidden = !on; // with drafts on, Open in Gmail moves to More options
+  $('[data-gmail]').hidden = !on; // with drafts on, Open in Gmail joins the other ways to share
   $('[data-many-go]').hidden = !on;
   $('[data-copy-addresses]').hidden = on;
   $('[data-copy-card-many]').hidden = on;
@@ -338,6 +338,7 @@ function setupMany() {
 }
 
 async function boot() {
+  $('[data-year]').textContent = 'Christmas ' + new Date().getFullYear();
   const me = await api('me');
   if (!me.ok) { $('[data-count]').textContent = me.data.error || 'We couldn’t load the page. Please refresh.'; return; }
   state.me = me.data;
@@ -347,14 +348,14 @@ async function boot() {
   if (location.pathname === '/closed-preview' && !s.registrationClosed) $('[data-preview-note]').hidden = false;
   setupSignout(me.data.via);
   const count = me.data.count;
-  const list = count || me.data.isAdmin ? ' <a href="/list">See your list</a>' : '';
-  $('[data-count]').innerHTML = `Registration is closed.${count ? ` Thank you — you added <b>${esc(count)}</b> ${count === 1 ? 'client' : 'clients'}.` : ''}${list}`;
+  $('[data-count]').innerHTML = count ? `You added <b>${esc(count)}</b> ${count === 1 ? 'client' : 'clients'}. Thank you!` : 'Thank you!';
+  $('[data-list-row]').hidden = !(count || me.data.isAdmin);
 
   if (s.cardRetired) {
     // After the holidays (Settings → "Retire the digital card"): a plain "closed" page; the data stays for admins.
     $('[data-send]').hidden = true;
     $('.send-title-row').hidden = true;
-    $('[data-count]').insertAdjacentHTML('afterend', '<h1 class="retired-title">The card list is closed for this year</h1>');
+    $('.send-title-row').insertAdjacentHTML('afterend', '<h2 class="retired-title">The card list is closed for this year</h2>');
     return;
   }
   const c = me.data.card;
