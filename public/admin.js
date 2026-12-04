@@ -365,7 +365,7 @@ async function access(v) {
     <div class="people" data-admin-list>${list.map(row).join('')}</div>
     ${can ? `<form class="inline-form" data-add-admin><label class="sr" for="new-admin">Colleague to make an admin</label><input id="new-admin" type="email" data-people placeholder="Start typing a name" autocomplete="off" required /><button class="btn btn-primary" type="submit">Add admin</button></form>`
       : `<p class="sub" data-owners-only>Only owners can add or remove admins. Ask ${owners.length ? esc(owners.map((o) => o.email).join(' or ')) : 'an owner'}.</p>`}
-    ${log.length ? `<h3 style="margin-top:22px">Changes</h3><ul class="feed">${log.slice(0, 20).map((x) => `<li><span><b>${esc(x.target)}</b> ${esc(ACCESS_VERB[x.action] || x.action)} by ${esc(x.actor)}</span><time datetime="${esc(x.created_at)}">${esc(longDate(x.created_at))}</time></li>`).join('')}</ul>` : ''}
+    ${log.length ? `<h3 style="margin-top:22px">Changes</h3><ul class="feed">${log.slice(0, 20).map((x) => `<li><span><b>${esc(x.target)}</b> ${esc(ACCESS_VERB[x.action] || x.action)} by ${esc(x.actor)}${x.via === 'ops' ? ' (via Ops)' : ''}</span><time datetime="${esc(x.created_at)}">${esc(longDate(x.created_at))}</time></li>`).join('')}</ul>` : ''}
   </div>`;
   const form = $('[data-add-admin]', v);
   if (form) form.addEventListener('submit', async (e) => {
