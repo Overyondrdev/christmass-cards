@@ -1,5 +1,6 @@
 // JSON API at /api/*. Identity = the Yondr Google sign-in (auth.js). Data in D1 (env.DB).
-import { ensureSchema } from './schema.js';
+import { ensureSchemaSoft } from './schema.js';
+import { retryRead, soft } from './resilience.js';
 import { currentUser, roleOf, isOwner } from './auth.js';
 import { cardLinks } from './holiday.js';
 import { verifyMany, verifyAddress, cleanAddress, norm, FIELDS } from './address.js';
@@ -18,9 +19,11 @@ const STATUSES = ['verified', 'reviewed', 'needs_review', 'unverified'];
 const BATCH_CHECK = 25;
 const BATCH_SAVE = 100;
 
+// The activity feed is a record, not the change itself: if writing it fails, the change still stands (no error that
+// would make someone add the same client twice). Logged.
 async function log(db, actor, action, clientId, detail = {}) {
-  await db.prepare('INSERT INTO activity (created_at, actor, action, client_id, detail) VALUES (?, ?, ?, ?, ?)')
-    .bind(now(), actor, action, clientId, JSON.stringify(detail)).run();
+  await soft(`activity log (${action})`, () => db.prepare('INSERT INTO activity (created_at, actor, action, client_id, detail) VALUES (?, ?, ?, ?, ?)')
+    .bind(now(), actor, action, clientId, JSON.stringify(detail)).run());
 }
 
 function row(r) {
@@ -149,7 +152,8 @@ async function saveClient(req, env, user, isAdmin, id) {
         clean.postal_code, clean.country, status, kept, verification, key).first();
     await log(env.DB, user.email, 'added', saved.id, { name: p.name, status });
   }
-  if (saved.added_by === user.email) await env.DB.prepare('UPDATE users SET department = ? WHERE email = ?').bind(p.department, user.email).run();
+  // Remembers the department for the next form (a convenience): never fails the save.
+  if (saved.added_by === user.email) await soft('remember department', () => env.DB.prepare('UPDATE users SET department = ? WHERE email = ?').bind(p.department, user.email).run());
   return json({ saved: true, client: row(saved), verification: v }, id ? 200 : 201);
 }
 
@@ -194,7 +198,8 @@ async function saveBatch(req, env, user) {
         a.postal_code, a.country, status, status === 'needs_review' ? 1 : 0, storedVerification(v), uploadId, dedupeKey(r.p.name, a)));
   });
   if (stmts.length) await env.DB.batch(stmts);
-  await env.DB.prepare('UPDATE uploads SET row_count = row_count + ? WHERE id = ?').bind(stmts.length, uploadId).run();
+  // The clients are saved; the upload's row count is a label. A hiccup here must not make someone upload the list again.
+  await soft('upload row count', () => env.DB.prepare('UPDATE uploads SET row_count = row_count + ? WHERE id = ?').bind(stmts.length, uploadId).run());
   await log(env.DB, user.email, 'imported', null, { uploadId, count: stmts.length, filename: clip(b.filename, 200) });
   return json({ uploadId, added: stmts.length, skipped });
 }
@@ -338,103 +343,111 @@ export async function handleApi(request, env, path) {
   const user = await currentUser(request, env);
   if (!user) return err(401, 'Please sign in with your Yondr email.');
   if (!env.DB) return err(503, 'Database not configured');
-  await ensureSchema(env.DB);
-  const role = await roleOf(env.DB, user.email);
-  const isAdmin = !!role;
   const m = request.method;
   const url = new URL(request.url);
   const parts = path.split('/').filter(Boolean);
-
-  if (m !== 'GET' && m !== 'HEAD') {
-    // Same-origin JSON only (the sign-in cookie would otherwise ride along on cross-site form posts).
-    const origin = request.headers.get('origin');
-    if (origin && new URL(origin).host !== url.host) return err(403, 'Cross-origin request blocked');
-    const s = await settings(env.DB);
-    if (s.registrationClosed && !isAdmin && parts[0] !== 'check' && parts[0] !== 'tutorial') return err(403, 'The card list is closed for this year. Contact the card team to make changes.');
-  }
-
   try {
-    if (parts[0] === 'me' && m === 'GET') {
-      const ts = now();
-      await env.DB.prepare('INSERT INTO users (email, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET last_seen = excluded.last_seen')
-        .bind(user.email, ts, ts).run();
-      const [mine, u] = await env.DB.batch([
-        env.DB.prepare('SELECT COUNT(*) AS n FROM clients WHERE added_by = ? AND archived_at IS NULL').bind(user.email),
-        env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(user.email),
-      ]);
-      const me = u.results[0] || {};
-      return json({ email: user.email, via: user.via, role, isAdmin, settings: await settings(env.DB),
-        verifier: env.GOOGLE_MAPS_API_KEY ? 'google' : 'free', count: mine.results[0].n,
-        tutorialDone: !!me.tutorial_done_at, department: me.department || '', card: cardLinks(env),
-        // Web OAuth client for "Save as Gmail draft" (not secret). Empty = drafts not set up; the page says so.
-        gmailClientId: gmailClientId(env) });
+    await ensureSchemaSoft(env.DB);
+    // Essential reads retry briefly: a passing D1 hiccup is not an error page.
+    const role = await retryRead(() => roleOf(env.DB, user.email));
+    const isAdmin = !!role;
+
+    if (m !== 'GET' && m !== 'HEAD') {
+      // Same-origin JSON only (the sign-in cookie would otherwise ride along on cross-site form posts).
+      const origin = request.headers.get('origin');
+      if (origin && new URL(origin).host !== url.host) return err(403, 'Cross-origin request blocked');
+      const s = await retryRead(() => settings(env.DB));
+      if (s.registrationClosed && !isAdmin && parts[0] !== 'check' && parts[0] !== 'tutorial') return err(403, 'The card list is closed for this year. Contact the card team to make changes.');
+      // Changes are not retried: a retry could save them twice.
+      return await route(request, env, user, role, isAdmin, m, url, parts);
     }
-    if (parts[0] === 'tutorial' && m === 'POST') {
-      await env.DB.prepare('UPDATE users SET tutorial_done_at = ? WHERE email = ?').bind(now(), user.email).run();
-      return json({ ok: true });
-    }
-    if (parts[0] === 'check' && m === 'POST') {
-      if (parts[1] === 'batch') return checkBatch(request, env);
-      const b = await request.json().catch(() => ({}));
-      return json({ verification: await verifyAddress(address(b), env) });
-    }
-    if (parts[0] === 'clients') {
-      if (!parts[1] && m === 'GET') return listClients(url, env, user, isAdmin);
-      if (!parts[1] && m === 'POST') return saveClient(request, env, user, isAdmin, 0);
-      if (parts[1] === 'bulk' && m === 'POST') return saveBatch(request, env, user);
-      const id = parseInt(parts[1], 10);
-      if (!id) return err(404, 'Not found');
-      if (!parts[2] && m === 'PUT') return saveClient(request, env, user, isAdmin, id);
-      if (!parts[2] && m === 'DELETE') {
-        // "Remove" archives the client: hidden from the person's list, the admin list and the exports, but never
-        // deleted (admins can restore it from the Archived filter).
-        const c = await env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(id).first();
-        if (!c || (!isAdmin && (c.added_by !== user.email || c.archived_at))) return err(404, 'Not found');
-        if (!c.archived_at) {
-          await env.DB.prepare('UPDATE clients SET archived_at = ?, archived_by = ? WHERE id = ? AND archived_at IS NULL').bind(now(), user.email, id).run();
-          await log(env.DB, user.email, 'archived', id, { name: c.name, added_by: c.added_by });
-        }
-        return json({ ok: true, archived: true });
-      }
-      if (parts[2] === 'restore' && m === 'POST' && isAdmin) {
-        const c = await env.DB.prepare('UPDATE clients SET archived_at = NULL, archived_by = NULL, updated_at = ?, updated_by = ? WHERE id = ? RETURNING *')
-          .bind(now(), user.email, id).first();
-        if (!c) return err(404, 'Not found');
-        await log(env.DB, user.email, 'restored', id, { name: c.name, added_by: c.added_by });
-        return json({ client: row(c) });
-      }
-      if (parts[2] === 'review' && m === 'POST' && isAdmin) {
-        const c = await env.DB.prepare(`UPDATE clients SET status = 'reviewed', reviewed_by = ?, updated_at = ?, updated_by = ? WHERE id = ? RETURNING *`)
-          .bind(user.email, now(), user.email, id).first();
-        if (!c) return err(404, 'Not found');
-        await log(env.DB, user.email, 'reviewed', id, { name: c.name });
-        return json({ client: row(c) });
-      }
-    }
-    if (parts[0] === 'admin') {
-      if (!isAdmin) return err(403, 'Admins only');
-      if (parts[1] === 'overview' && m === 'GET') return overview(env);
-      if (parts[1] === 'export.csv' && m === 'GET') return exportCsv(url, env, user);
-      if (parts[1] === 'settings' && m === 'PUT') {
-        const b = await request.json().catch(() => ({}));
-        const stmts = [];
-        if ('deadline' in b) stmts.push(['deadline', /^\d{4}-\d{2}-\d{2}$/.test(b.deadline) ? b.deadline : '']);
-        if ('closed' in b) stmts.push(['closed', b.closed ? '1' : '0']);
-        if ('closes_at' in b) stmts.push(['closes_at', validClosesAt(b.closes_at)]);
-        if ('card_retired' in b) stmts.push(['card_retired', b.card_retired ? '1' : '0']);
-        if ('message' in b) stmts.push(['message', String(b.message || '').slice(0, 500)]);
-        if ('departments' in b) {
-          const list = [...new Set((Array.isArray(b.departments) ? b.departments : []).map((d) => clip(d, 100)).filter(Boolean))].slice(0, 60);
-          stmts.push(['departments', JSON.stringify(list.length ? list : DEFAULT_DEPARTMENTS)]);
-        }
-        await env.DB.batch(stmts.map(([k, v]) => env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(k, v)));
-        return json({ settings: await settings(env.DB) });
-      }
-      if (parts[1] === 'admins' || parts[1] === 'owners') return manageAccess(request, env, user, role, parts[1], m);
-    }
+    // Every GET only reads (and /me's idempotent "last seen"), so the whole read is retried briefly.
+    return await retryRead(() => route(request, env, user, role, isAdmin, m, url, parts));
   } catch (e) {
-    console.error(e);
+    console.error('api error', m, path, e && (e.stack || e));
     return err(500, 'Something went wrong. Please try again.');
+  }
+}
+
+async function route(request, env, user, role, isAdmin, m, url, parts) {
+  if (parts[0] === 'me' && m === 'GET') {
+    const ts = now();
+    // "Last seen" is bookkeeping: it never stops the page from loading.
+    await soft('last seen', () => env.DB.prepare('INSERT INTO users (email, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET last_seen = excluded.last_seen')
+      .bind(user.email, ts, ts).run());
+    const [mine, u] = await env.DB.batch([
+      env.DB.prepare('SELECT COUNT(*) AS n FROM clients WHERE added_by = ? AND archived_at IS NULL').bind(user.email),
+      env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(user.email),
+    ]);
+    const me = u.results[0] || {};
+    return json({ email: user.email, via: user.via, role, isAdmin, settings: await settings(env.DB),
+      verifier: env.GOOGLE_MAPS_API_KEY ? 'google' : 'free', count: mine.results[0].n,
+      tutorialDone: !!me.tutorial_done_at, department: me.department || '', card: cardLinks(env),
+      // Web OAuth client for "Save as Gmail draft" (not secret). Empty = drafts not set up; the page says so.
+      gmailClientId: gmailClientId(env) });
+  }
+  if (parts[0] === 'tutorial' && m === 'POST') {
+    await env.DB.prepare('UPDATE users SET tutorial_done_at = ? WHERE email = ?').bind(now(), user.email).run();
+    return json({ ok: true });
+  }
+  if (parts[0] === 'check' && m === 'POST') {
+    if (parts[1] === 'batch') return checkBatch(request, env);
+    const b = await request.json().catch(() => ({}));
+    return json({ verification: await verifyAddress(address(b), env) });
+  }
+  if (parts[0] === 'clients') {
+    if (!parts[1] && m === 'GET') return listClients(url, env, user, isAdmin);
+    if (!parts[1] && m === 'POST') return saveClient(request, env, user, isAdmin, 0);
+    if (parts[1] === 'bulk' && m === 'POST') return saveBatch(request, env, user);
+    const id = parseInt(parts[1], 10);
+    if (!id) return err(404, 'Not found');
+    if (!parts[2] && m === 'PUT') return saveClient(request, env, user, isAdmin, id);
+    if (!parts[2] && m === 'DELETE') {
+      // "Remove" archives the client: hidden from the person's list, the admin list and the exports, but never
+      // deleted (admins can restore it from the Archived filter).
+      const c = await env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(id).first();
+      if (!c || (!isAdmin && (c.added_by !== user.email || c.archived_at))) return err(404, 'Not found');
+      if (!c.archived_at) {
+        await env.DB.prepare('UPDATE clients SET archived_at = ?, archived_by = ? WHERE id = ? AND archived_at IS NULL').bind(now(), user.email, id).run();
+        await log(env.DB, user.email, 'archived', id, { name: c.name, added_by: c.added_by });
+      }
+      return json({ ok: true, archived: true });
+    }
+    if (parts[2] === 'restore' && m === 'POST' && isAdmin) {
+      const c = await env.DB.prepare('UPDATE clients SET archived_at = NULL, archived_by = NULL, updated_at = ?, updated_by = ? WHERE id = ? RETURNING *')
+        .bind(now(), user.email, id).first();
+      if (!c) return err(404, 'Not found');
+      await log(env.DB, user.email, 'restored', id, { name: c.name, added_by: c.added_by });
+      return json({ client: row(c) });
+    }
+    if (parts[2] === 'review' && m === 'POST' && isAdmin) {
+      const c = await env.DB.prepare(`UPDATE clients SET status = 'reviewed', reviewed_by = ?, updated_at = ?, updated_by = ? WHERE id = ? RETURNING *`)
+        .bind(user.email, now(), user.email, id).first();
+      if (!c) return err(404, 'Not found');
+      await log(env.DB, user.email, 'reviewed', id, { name: c.name });
+      return json({ client: row(c) });
+    }
+  }
+  if (parts[0] === 'admin') {
+    if (!isAdmin) return err(403, 'Admins only');
+    if (parts[1] === 'overview' && m === 'GET') return overview(env);
+    if (parts[1] === 'export.csv' && m === 'GET') return exportCsv(url, env, user);
+    if (parts[1] === 'settings' && m === 'PUT') {
+      const b = await request.json().catch(() => ({}));
+      const stmts = [];
+      if ('deadline' in b) stmts.push(['deadline', /^\d{4}-\d{2}-\d{2}$/.test(b.deadline) ? b.deadline : '']);
+      if ('closed' in b) stmts.push(['closed', b.closed ? '1' : '0']);
+      if ('closes_at' in b) stmts.push(['closes_at', validClosesAt(b.closes_at)]);
+      if ('card_retired' in b) stmts.push(['card_retired', b.card_retired ? '1' : '0']);
+      if ('message' in b) stmts.push(['message', String(b.message || '').slice(0, 500)]);
+      if ('departments' in b) {
+        const list = [...new Set((Array.isArray(b.departments) ? b.departments : []).map((d) => clip(d, 100)).filter(Boolean))].slice(0, 60);
+        stmts.push(['departments', JSON.stringify(list.length ? list : DEFAULT_DEPARTMENTS)]);
+      }
+      await env.DB.batch(stmts.map(([k, v]) => env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(k, v)));
+      return json({ settings: await settings(env.DB) });
+    }
+    if (parts[1] === 'admins' || parts[1] === 'owners') return manageAccess(request, env, user, role, parts[1], m);
   }
   return err(404, 'Not found');
 }

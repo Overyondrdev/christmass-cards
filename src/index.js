@@ -18,7 +18,8 @@ import { currentUser } from './auth.js';
 import FILES from './static.generated.js';
 import { cardFile, serveCard, cardUrl, oldCardRedirect, cardEnded } from './holiday.js';
 import { registrationState } from './api.js';
-import { ensureSchema } from './schema.js';
+import { ensureSchemaSoft } from './schema.js';
+import { retryRead } from './resilience.js';
 import { isStaging, stagingRoute, withRibbon } from './staging.js';
 
 const PAGES = { '/': '/index.html', '/list': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html', '/closed-preview': '/closed.html' };
@@ -77,8 +78,8 @@ const safeNext = (next) => (next && /^\/[a-z]*$/.test(next) ? next : '/');
 async function cardRetired(env) {
   if (!env.DB) return false;
   try {
-    await ensureSchema(env.DB);
-    return (await registrationState(env.DB)).cardRetired;
+    await ensureSchemaSoft(env.DB);
+    return (await retryRead(() => registrationState(env.DB))).cardRetired;
   } catch (e) {
     console.error(e);
     return false;
@@ -89,17 +90,37 @@ async function cardRetired(env) {
 async function registrationClosed(env) {
   if (!env.DB) return false;
   try {
-    await ensureSchema(env.DB);
-    return (await registrationState(env.DB)).registrationClosed;
+    await ensureSchemaSoft(env.DB);
+    return (await retryRead(() => registrationState(env.DB))).registrationClosed;
   } catch (e) {
     console.error(e);
     return false;
   }
 }
 
+// The last line of defence: an unexpected error is a calm page with "Try again", never the runtime's bare error page.
+const ERROR_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow">
+<title>Please try again · Yondr</title><style>html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;background:#f4f1ea;color:#13281f;font:17px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;text-align:center;padding:16px;box-sizing:border-box}
+main{max-width:28rem}h1{font-weight:500;font-size:clamp(24px,6vw,32px);margin:0 0 8px}a{display:inline-block;margin-top:16px;padding:10px 20px;border-radius:999px;background:#13281f;color:#fff;text-decoration:none}a:focus-visible{outline:3px solid #a3b18a;outline-offset:2px}</style></head>
+<body><main><h1>Something went wrong for a moment</h1><p>Nothing has been lost. Please try again in a few seconds.</p><a href="">Try again</a></main></body></html>`;
+export function errorResponse(request) {
+  const path = new URL(request.url).pathname;
+  const headers = { 'cache-control': 'no-store', 'retry-after': '2', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff' };
+  if (path.startsWith('/api/') || (request.method !== 'GET' && request.method !== 'HEAD'))
+    return new Response(JSON.stringify({ error: 'Something went wrong. Please try again.' }), { status: 500, headers: { ...headers, 'content-type': 'application/json; charset=utf-8' } });
+  return new Response(request.method === 'HEAD' ? null : ERROR_PAGE, { status: 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" } });
+}
+
 export default {
   async fetch(request, env) {
-    const res = await handle(request, env);
+    let res;
+    try {
+      res = await handle(request, env);
+    } catch (e) {
+      console.error('unhandled', request.method, new URL(request.url).pathname, e && (e.stack || e));
+      res = errorResponse(request);
+    }
     // Staging only: the "STAGING · test data" ribbon on every page.
     return isStaging(env) ? withRibbon(res) : res;
   },

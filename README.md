@@ -272,6 +272,16 @@ npx wrangler d1 execute yondr-christmas-cards --local --command \
 - Secrets: none today. `GOOGLE_MAPS_API_KEY` is optional (Worker secret, set in the dashboard). `GOOGLE_GMAIL_CLIENT_ID`
   is a plain var (public by design), see *Send the digital card*.
 
+### Brief hiccups (`src/resilience.js`)
+D1 and the static-assets binding sometimes fail for a moment (the Asset Library saw a D1 "internal error" on 4 Dec 2026).
+- The schema check is retried three times; on ordinary requests a failing check is logged and the request carries on.
+- Essential reads retry briefly: the role lookup, the "list closed" settings, every `GET /api/*`, the "retired" switch
+  and the card's files on `/holiday` (if the switch still can't be read, the card is shown).
+- Changes (POST/PUT/DELETE) are never retried, so a client is never added twice. Bookkeeping never fails them: the
+  activity feed, "last seen", the remembered department, an upload's row count and the address-check cache.
+- The pages retry a `GET` twice on a network error or 5xx; if it still fails they say so with **Try again** (never an
+  empty list). Anything unexpected is a calm page with *Try again* (JSON for the API), not the runtime's error page.
+
 ## Files
 | Path | What |
 | --- | --- |
@@ -282,6 +292,7 @@ npx wrangler d1 execute yondr-christmas-cards --local --command \
 | `src/yondr-session.js` | Shared Yondr sign-in cookie check (copy of the auth service's `session.js`) |
 | `src/schema.js` / `schema.sql` | D1 tables (applied automatically) |
 | `src/holiday.js` | The public digital card: exact public paths, its headers, the retired page |
+| `src/resilience.js` | Brief retries for reads; non-essential steps that never fail a request |
 | `src/staging.js`, `src/test-people.js` | The staging twin (only with `STAGING = "1"`): test sign-in, reset, state switch, ribbon, Staging tools |
 | `scripts/check-staging.mjs`, `scripts/staging-rules.mjs` | Guard: no staging settings in production; staging shares nothing with it |
 | `e2e/` | End-to-end tests against staging (Playwright) |

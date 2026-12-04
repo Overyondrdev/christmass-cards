@@ -8,6 +8,7 @@
 // Result: { status, provider, issues[], suggestion, cleaned, checkedAt }
 //   status: verified | suggested | needs_review | unverified | invalid
 //   cleaned: the input after safe clean-ups (what gets stored when no suggestion is accepted)
+import { soft } from './resilience.js';
 
 export const FIELDS = ['line1', 'line2', 'city', 'region', 'postal_code', 'country'];
 
@@ -378,9 +379,10 @@ export async function verifyMany(list, env) {
   const keys = await Promise.all(cleaned.map(cacheKey));
   const cached = new Map();
   const uniq = [...new Set(keys)];
+  // The cache only saves lookups: if it can't be read for a moment, the addresses are simply checked again.
   for (let i = 0; i < uniq.length; i += 90) {
     const part = uniq.slice(i, i + 90);
-    const { results } = await env.DB.prepare(`SELECT key, result, created_at FROM verify_cache WHERE key IN (${part.map(() => '?').join(',')})`).bind(...part).all();
+    const results = await soft('verify cache read', async () => (await env.DB.prepare(`SELECT key, result, created_at FROM verify_cache WHERE key IN (${part.map(() => '?').join(',')})`).bind(...part).all()).results, []);
     const cutoff = Date.now() - CACHE_DAYS * 864e5;
     for (const r of results) if (Date.parse(r.created_at) > cutoff) cached.set(r.key, JSON.parse(r.result));
   }
@@ -397,7 +399,7 @@ export async function verifyMany(list, env) {
   await Promise.all(Array.from({ length: Math.min(6, todo.length) }, worker));
   const writes = [...fresh.entries()].filter(([, r]) => r && ['google', 'census', 'osm'].includes(r.provider) && !r.error)
     .map(([k, r]) => env.DB.prepare('INSERT OR REPLACE INTO verify_cache (key, result, created_at) VALUES (?, ?, ?)').bind(k, JSON.stringify(r), r.checkedAt));
-  if (writes.length) await env.DB.batch(writes);
+  if (writes.length) await soft('verify cache write', () => env.DB.batch(writes));
   return cleaned.map((a, i) => ({ ...(cached.get(keys[i]) || fresh.get(keys[i])), cleaned: a }));
 }
 

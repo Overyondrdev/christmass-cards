@@ -1,5 +1,5 @@
 // Staff page: add clients one by one or upload a list; see, search, edit and remove your own.
-import { deadlineBadge, api, esc, $, $$, addressHtml, addressLines, initials, statusPill, STATUS, ICONS, toast, confirmBox, clientSheet, makeDialog, diffHtml, toCountryCode, countryOptions } from './shared.js';
+import { deadlineBadge, api, tryAgainHtml, esc, $, $$, addressHtml, addressLines, initials, statusPill, STATUS, ICONS, toast, confirmBox, clientSheet, makeDialog, diffHtml, toCountryCode, countryOptions } from './shared.js';
 import { readFile, parseDelimited, looksLikeHeader, guessMapping, applyMapping, TARGETS } from './sheet.js';
 
 const state = { me: null, items: [], filter: 'all', q: '' };
@@ -8,7 +8,7 @@ const state = { me: null, items: [], filter: 'all', q: '' };
 async function boot() {
   $('[data-year]').textContent = 'Christmas ' + new Date().getFullYear();
   const me = await api('me');
-  if (!me.ok) { $('[data-clients]').innerHTML = `<div class="empty"><h3>We couldn’t load the page</h3><p>${esc(me.data.error || 'Please refresh.')}</p></div>`; return; }
+  if (!me.ok) { $('[data-clients]').innerHTML = `<div class="empty">${tryAgainHtml('We couldn’t load the page', me.data.error)}</div>`; return; }
   state.me = me.data;
   $('[data-who]').textContent = me.data.email;
   if (me.data.isAdmin) $('[data-admin]').hidden = false;
@@ -27,7 +27,13 @@ async function boot() {
 
 async function load() {
   const r = await api('clients');
-  state.items = r.ok ? r.data.items : [];
+  if (!r.ok) {
+    // Not an empty list: say so, with Try again (the request was already retried). A list already on screen stays.
+    if (state.items.length) { toast(r.data.error || 'We couldn’t refresh your list. Please try again.'); return; }
+    $('[data-clients]').innerHTML = `<div class="empty">${tryAgainHtml('We couldn’t load your list', r.data.error)}</div>`;
+    return;
+  }
+  state.items = r.data.items;
   render();
 }
 

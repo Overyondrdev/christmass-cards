@@ -340,7 +340,7 @@ function setupMany() {
 async function boot() {
   $('[data-year]').textContent = 'Christmas ' + new Date().getFullYear();
   const me = await api('me');
-  if (!me.ok) { $('[data-count]').textContent = me.data.error || 'We couldn’t load the page. Please refresh.'; return; }
+  if (!me.ok) { $('[data-count]').innerHTML = `${esc(me.data.error || 'We couldn’t load the page.')} <button type="button" class="btn btn-sm" data-try-again>Try again</button>`; return; }
   state.me = me.data;
   const s = me.data.settings;
   $('[data-who]').textContent = me.data.email;

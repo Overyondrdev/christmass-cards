@@ -1,6 +1,6 @@
 // Card team admin: everyone's clients and who added them, contributors, uploads, export, access and settings.
 import { emptyFilters, filtersFromQuery, filtersToQuery, applyFilters, needsVerification, uploaders, personName, verifyMessage, addressListText, ARCHIVED, isArchived } from './admin-filters.js';
-import { makeDialog, providerText, api, esc, $, $$, addressHtml, addressLines, statusPill, STATUS, ICONS, toast, confirmBox, clientSheet, relTime, longDate, shortDate, countryName, diffHtml } from './shared.js';
+import { makeDialog, providerText, api, tryAgainHtml, esc, $, $$, addressHtml, addressLines, statusPill, STATUS, ICONS, toast, confirmBox, clientSheet, relTime, longDate, shortDate, countryName, diffHtml } from './shared.js';
 import { pacificToIso, isoToPacific, pacificLabel } from './closing.js';
 
 const root = $('[data-root]');
@@ -9,7 +9,7 @@ const state = { me: null, tab: 'overview', ov: null, items: [], names: {}, filte
 
 async function boot() {
   const me = await api('me');
-  if (!me.ok) { root.innerHTML = `<div class="gate"><div><h1>Something went wrong</h1><p>${esc(me.data.error || 'Please refresh.')}</p></div></div>`; return; }
+  if (!me.ok) { root.innerHTML = `<div class="gate"><div>${tryAgainHtml('We couldn’t load the page', me.data.error).replace(/h3>/g, 'h1>')}</div></div>`; return; }
   state.me = me.data;
   $('[data-who]').textContent = me.data.email;
   if (!me.data.isAdmin) {
@@ -44,6 +44,13 @@ function shell() {
 
 async function refresh() {
   const [ov, list] = await Promise.all([api('admin/overview'), api('clients?scope=all&archived=include')]);
+  if (!ov.ok || !list.ok) {
+    // Already retried. Data on screen stays; with nothing yet, say so with Try again (not an empty list).
+    const msg = (!ov.ok ? ov : list).data.error;
+    if (state.ov) { toast(msg || 'We couldn’t refresh. Please try again.'); return; }
+    root.innerHTML = `<div class="gate"><div>${tryAgainHtml('We couldn’t load the card list', msg).replace(/h3>/g, 'h1>')}</div></div>`;
+    return;
+  }
   state.ov = ov.data;
   state.items = list.data.items || [];
   await loadNames([...new Set(state.items.map((c) => c.added_by))]);

@@ -1,5 +1,7 @@
 // D1 schema, applied idempotently on the first request (CREATE ... IF NOT EXISTS).
 // Keep schema.sql in sync for anyone applying it by hand.
+import { sleep } from './resilience.js';
+
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS clients (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -101,12 +103,38 @@ async function apply(db) {
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
   for (const [table, col, type] of ADDED_COLUMNS) {
     const { results } = await db.prepare(`PRAGMA table_info(${table})`).all();
-    if (!results.some((r) => r.name === col)) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run();
+    if (results.some((r) => r.name === col)) continue;
+    try {
+      await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run();
+    } catch (e) {
+      // Another isolate added it at the same moment.
+      if (!/duplicate column/i.test(String(e && e.message))) throw e;
+    }
+  }
+}
+
+/** apply(), retried: D1 now and then answers "internal error" for a moment (Asset Library, 4 Dec 2026). */
+export async function applyWithRetry(db, { tries = 3, wait = sleep } = {}) {
+  for (let i = 1; ; i++) {
+    try { return await apply(db); } catch (e) {
+      if (i >= tries) throw e;
+      await wait(150 * i * i);
+    }
   }
 }
 
 let ready = null;
+/** Create missing tables/columns once per isolate. */
 export function ensureSchema(db) {
-  if (!ready) ready = apply(db).catch((e) => { ready = null; throw e; });
+  if (!ready) ready = applyWithRetry(db).catch((e) => { ready = null; throw e; });
   return ready;
 }
+/**
+ * For ordinary requests: the schema already exists in production, so a failed check must not take the list down.
+ * Logs and carries on; the next request tries again. (The staging tools still await ensureSchema.)
+ */
+export async function ensureSchemaSoft(db) {
+  try { await ensureSchema(db); } catch (e) { console.error('schema check failed; serving anyway', e && e.message); }
+}
+/** For tests: forget that the schema was applied in this isolate. */
+export function resetSchemaCache() { ready = null; }
