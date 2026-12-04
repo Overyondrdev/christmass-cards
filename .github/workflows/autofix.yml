@@ -163,6 +163,8 @@ jobs:
             3. Never edit: src/index.js, src/auth.js, any *session.js, src/schema.js, schema.sql, src/ops-roles.js,
                src/ops-health.js, src/staging.js, src/test-people.js, scripts/, e2e/, .github/, wrangler config,
                package.json or lockfiles, CLAUDE.md, SECURITY.md, LICENSE, .gitignore/.editorconfig.
+               Nor the tests of those areas (test files named after auth, access, sign-in, session, http, staging, roles,
+               ops, schema, rules, worker, render or usage) or test helpers: add a new test file instead.
             4. At most 10 files and 200 changed lines in total. No binary files, no symlinks.
             5. Verify: run `npm run verify` (syntax, secret scan, staging guard, tests, Worker bundle; it must pass).
             6. Don't commit, push, open pull requests or comment: the workflow does that after checking your change.
