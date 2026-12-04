@@ -5,6 +5,8 @@
 //   /auth    sends signed-out people to the Yondr sign-in, then back to the page they wanted
 //   /signin  old sign-in link, kept as a redirect to /auth for bookmarks
 //   /api/*   JSON API (src/api.js); 401 when signed out
+//   /api/ops/health  Yondr Ops' deep health check: token-only (X-Ops-Token = the OPS_HEALTH_TOKEN secret), no session,
+//            { ok, db_ms } only (src/ops-health.js); otherwise 401
 //   /closed-preview  the "registration is closed / send the digital card" page (signed in). Once registration
 //            closes (Settings → "Registration closes at", or "Close the list") it is also what / shows; the
 //            add-clients page stays at /list (read-only for staff, full access for admins).
@@ -21,6 +23,7 @@ import { registrationState } from './api.js';
 import { ensureSchemaSoft } from './schema.js';
 import { retryRead } from './resilience.js';
 import { isStaging, stagingRoute, withRibbon } from './staging.js';
+import { OPS_HEALTH_PATH, opsHealth } from './ops-health.js';
 
 const PAGES = { '/': '/index.html', '/list': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html', '/closed-preview': '/closed.html' };
 const PROTECTED = new Set(['/', '/list', '/admin', '/admin/', '/index.html', '/admin.html', '/closed-preview', '/closed.html']);
@@ -134,6 +137,8 @@ async function handle(request, env) {
     const moved = oldCardRedirect(url.pathname);
     if (moved) return new Response(null, { status: 301, headers: { location: moved + url.search, 'cache-control': 'public, max-age=3600', 'x-robots-tag': 'noindex, nofollow' } });
     headersFor = securityFor(env);
+    // Yondr Ops' token-only deep health check (src/ops-health.js): no session, 401 without the right token.
+    if (url.pathname === OPS_HEALTH_PATH) return withHeaders(await opsHealth(request, env));
     // The staging twin's tools (test sign-in, reset, open/closed/retired). A plain 404 in production: src/staging.js.
     if (url.pathname === '/__staging' || url.pathname.startsWith('/__staging/')) {
       const who = await currentUser(request, env);
