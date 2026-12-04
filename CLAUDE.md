@@ -19,6 +19,8 @@ avoid anything that would sign people out, lose data or change who can sign in, 
 Never force-push `main`. Never commit `.dev.vars`, `.env*`, keys or client data.
 
 ## Rules
+- Sign-in on everything except the public card (`/holiday`) and the token-only `GET /api/ops/health` (Yondr Ops' deep
+  check, `src/ops-health.js`: `X-Ops-Token` = the `OPS_HEALTH_TOKEN` secret, `{ ok, db_ms }` only, otherwise 401).
 - `src/yondr-session.js` is a copy of overyondr-website-v1 `auth/src/session.js`. Never edit it here; copy the
   upstream file unchanged (CI fails if they differ).
 - Person fields (Yondr staff: admins, "Added by") use the shared directory picker (overyondr-website-v1

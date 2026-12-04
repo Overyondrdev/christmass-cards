@@ -27,6 +27,11 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   commit). It **must stay identical** to `auth/src/session.js` in overyondr-website-v1; CI checks this on every run
   and weekly.
 - Only `@overyondr.com` accounts are accepted (`ALLOWED_EMAIL_DOMAINS`).
+- One exception besides the public card: **`GET /api/ops/health`**, Yondr Ops' deep health check (`src/ops-health.js`).
+  It needs no session but the header `X-Ops-Token` equal to the Worker secret `OPS_HEALTH_TOKEN` (constant-time
+  comparison; the same value is `CARDS_OPS_HEALTH_TOKEN` on `yondr-ops`), reads one row of `clients` and answers
+  `{ ok, db_ms }`, nothing else. A missing or wrong token, or no secret, is a 401 whoever is signed in. Staging has no
+  token (always 401).
 - Cloudflare Access is **Bypass** for this host and is not trusted: the app ignores Access tokens. The old email
   one-time-code sign-in and the app's own 30-day session cookie were removed in November 2026; `/signin` only
   redirects to `/auth` so old links work. Their D1 tables (`login_codes`, `sessions`) are left unused (data is
@@ -269,7 +274,8 @@ npx wrangler d1 execute yondr-christmas-cards --local --command \
   `npx wrangler rollback`.
 - The database schema is applied automatically on the first request. Settings, admins and clients live in D1 and are
   unaffected by deploys.
-- Secrets: none today. `GOOGLE_MAPS_API_KEY` is optional (Worker secret, set in the dashboard). `GOOGLE_GMAIL_CLIENT_ID`
+- Secrets: `OPS_HEALTH_TOKEN` (Yondr Ops' deep check, above; `npx wrangler secret put OPS_HEALTH_TOKEN`).
+  `GOOGLE_MAPS_API_KEY` is optional (Worker secret, set in the dashboard). `GOOGLE_GMAIL_CLIENT_ID`
   is a plain var (public by design), see *Send the digital card*.
 
 ### Brief hiccups (`src/resilience.js`)
