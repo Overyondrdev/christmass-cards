@@ -30,7 +30,7 @@ const envFor = (DB, email = STAFF) => ({ YONDR_AUTH_PUBLIC_JWK: JSON.stringify(J
 
 test('schema check retries a passing D1 hiccup, and gives up after three tries', async () => {
   let calls = 0;
-  const db = { prepare: (s) => ({ all: async () => ({ results: [{ name: 'department' }, { name: 'archived_at' }, { name: 'archived_by' }] }) }),
+  const db = { prepare: (s) => ({ all: async () => ({ results: [{ name: 'department' }, { name: 'archived_at' }, { name: 'archived_by' }, { name: 'via' }] }) }),
     batch: async () => { if (++calls < 3) throw new Error('D1_ERROR: internal error'); return []; } };
   await applyWithRetry(db, noWait);
   assert.equal(calls, 3);

@@ -93,7 +93,8 @@ CREATE TABLE IF NOT EXISTS access_log (
     created_at TEXT NOT NULL,
     actor TEXT NOT NULL,
     action TEXT NOT NULL,               -- admin_added | admin_removed | owner_added | owner_removed
-    target TEXT NOT NULL
+    target TEXT NOT NULL,
+    via TEXT                            -- 'ops' when an owner made the change from Yondr Ops (src/ops-roles.js)
   );
 
 CREATE TABLE IF NOT EXISTS verify_cache (

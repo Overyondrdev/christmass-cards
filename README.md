@@ -72,6 +72,15 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   (one SQL statement, so two owners stepping down at once can't both succeed). Admins get 403 from those calls. Department is a column, a filter and an overview chart. "Add admin" uses the shared Yondr people
   picker (type a name; it suggests colleagues from the Yondr directory via auth.overyondrdev.com, so the CSP allows
   that host for scripts and fetches).
+- **Roles from Yondr Ops** (owner's decision, 4 Dec 2026: one place for every portal's roles; `src/ops-roles.js`).
+  Owners can also manage admins and owners in **Ops → People & roles**. Ops never writes this database: it calls
+  `GET /api/ops/roles` (`{ portal: 'cards', roles: [{ id, label, admin }], none_label, hint, people: [{ email, name,
+  role, locked, granted_by, granted_at }] }`) and `PUT /api/ops/roles` (`{ email, role }`: `'admin'`, `'owner'` or
+  `null` = staff) over its service binding, with the owner's own `yondr_session` (nothing else of theirs),
+  `X-Yondr-Cards: 1` and `Origin: https://ops.overyondrdev.com` (accepted on this path only; no CORS is sent, so only
+  the Ops Worker can make the call). Only **owners** may use it (admins and staff get 403); nobody changes their own role
+  from Ops (403) and there is always at least one owner (409, the same single statement). Each change is in
+  `access_log` with `via = 'ops'` (new nullable column) and shows "(via Ops)" on the Admins tab.
 - **Admin filters** (*All clients*, logic in `public/admin-filters.js`, client-side over the full list the page
   already loads): search, **Needs verification (N)**, **Added by**, status, department, country, upload. Styled like
   the Ad Campaigns portal's filter bar (40px controls, custom arrow inside the box, focus ring, wraps at 375px).

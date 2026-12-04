@@ -2,6 +2,7 @@
 import { ensureSchemaSoft } from './schema.js';
 import { retryRead, soft } from './resilience.js';
 import { currentUser, roleOf, isOwner } from './auth.js';
+import { CSRF_HEADER as OPS_CSRF_HEADER, OPS_ORIGIN, OPS_ROLES_PATH, opsRoles } from './ops-roles.js';
 import { cardLinks } from './holiday.js';
 import { verifyMany, verifyAddress, cleanAddress, norm, FIELDS } from './address.js';
 
@@ -355,7 +356,11 @@ export async function handleApi(request, env, path) {
     if (m !== 'GET' && m !== 'HEAD') {
       // Same-origin JSON only (the sign-in cookie would otherwise ride along on cross-site form posts).
       const origin = request.headers.get('origin');
-      if (origin && new URL(origin).host !== url.host) return err(403, 'Cross-origin request blocked');
+      // Roles from Yondr Ops (./ops-roles.js): its own header, and the Ops origin is accepted on this path only. No CORS is
+      // ever sent, so a page in a browser can't make this call; only the Ops Worker, with the person's own session.
+      const opsPath = parts.join('/') === OPS_ROLES_PATH;
+      if (opsPath && request.headers.get(OPS_CSRF_HEADER) !== '1') return err(403, 'Missing X-Yondr-Cards header.');
+      if (origin && new URL(origin).host !== url.host && !(opsPath && origin === OPS_ORIGIN)) return err(403, 'Cross-origin request blocked');
       const s = await retryRead(() => settings(env.DB));
       if (s.registrationClosed && !isAdmin && parts[0] !== 'check' && parts[0] !== 'tutorial') return err(403, 'The card list is closed for this year. Contact the card team to make changes.');
       // Changes are not retried: a retry could save them twice.
@@ -428,6 +433,8 @@ async function route(request, env, user, role, isAdmin, m, url, parts) {
       return json({ client: row(c) });
     }
   }
+  // Roles from Yondr Ops: owners only (./ops-roles.js).
+  if (parts.join('/') === OPS_ROLES_PATH) return opsRoles(request, env, user, role);
   if (parts[0] === 'admin') {
     if (!isAdmin) return err(403, 'Admins only');
     if (parts[1] === 'overview' && m === 'GET') return overview(env);

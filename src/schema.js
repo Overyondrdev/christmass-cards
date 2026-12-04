@@ -87,7 +87,8 @@ export const SCHEMA = [
     created_at TEXT NOT NULL,
     actor TEXT NOT NULL,
     action TEXT NOT NULL,               -- admin_added | admin_removed | owner_added | owner_removed
-    target TEXT NOT NULL
+    target TEXT NOT NULL,
+    via TEXT                            -- 'ops' when an owner made the change from Yondr Ops (src/ops-roles.js)
   )`,
   `CREATE TABLE IF NOT EXISTS verify_cache (
     key TEXT PRIMARY KEY,
@@ -97,7 +98,7 @@ export const SCHEMA = [
 ];
 
 // Columns added after the first release (CREATE TABLE IF NOT EXISTS doesn't add them to existing tables).
-const ADDED_COLUMNS = [['clients', 'department', 'TEXT'], ['clients', 'archived_at', 'TEXT'], ['clients', 'archived_by', 'TEXT']];
+const ADDED_COLUMNS = [['clients', 'department', 'TEXT'], ['clients', 'archived_at', 'TEXT'], ['clients', 'archived_by', 'TEXT'], ['access_log', 'via', 'TEXT']];
 
 async function apply(db) {
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
