@@ -7,6 +7,7 @@
 // "this card has ended" page after the holidays. Exactly the paths below are public; anything else falls through to
 // the normal sign-in gate in src/index.js.
 import CARD_BUNDLE from './card.generated.js';
+import { retryRead } from './resilience.js';
 
 export const CARD_PATH = '/holiday';
 export const OLD_CARD_PATH = '/holiday-preview';
@@ -99,7 +100,12 @@ export async function serveCard(request, env, file) {
   // the ones needed for ranges and revalidation).
   const fwd = new Headers();
   for (const h of ['range', 'if-none-match', 'if-modified-since']) if (request.headers.get(h) && file !== 'index.html') fwd.set(h, request.headers.get(h));
-  const res = await assets.fetch(new Request(new URL('/' + file, url.origin), { method: request.method, headers: fwd }));
+  // Only GET/HEAD reach here, so a brief failure of the static-assets binding (a throw or a 5xx) is retried.
+  const res = await retryRead(async () => {
+    const r = await assets.fetch(new Request(new URL('/' + file, url.origin), { method: request.method, headers: fwd }));
+    if (r.status >= 500) throw new Error(`card asset ${file}: ${r.status}`);
+    return r;
+  });
   if (res.status === 404) return new Response('Not found', { status: 404, headers: CARD_HEADERS });
   const ext = file.split('.').pop();
   if (res.status === 302) return new Response(null, { status: 302, headers: { ...CARD_HEADERS, location: res.headers.get('location'), 'cache-control': 'public, max-age=3600' } });

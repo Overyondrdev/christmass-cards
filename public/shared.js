@@ -1,13 +1,27 @@
 // Shared helpers for the staff page (app.js) and the admin page (admin.js):
 // API calls, countries and states, the add/edit client sheet with its address check, toasts and confirms.
 
+// Reads (GET) are retried twice on a network error or a 5xx, so a brief hiccup doesn't show an error; changes are sent
+// once (a retry could add the same client twice). A connection that stays down is an { ok: false } answer, not a throw.
 export async function api(path, opts = {}) {
-  const res = await fetch('/api/' + path, {
-    method: opts.method || 'GET',
-    headers: opts.body !== undefined ? { 'content-type': 'application/json' } : {},
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    credentials: 'same-origin',
-  });
+  const method = opts.method || 'GET';
+  const tries = method === 'GET' ? 3 : 1;
+  let res;
+  for (let i = 1; ; i++) {
+    try {
+      res = await fetch('/api/' + path, {
+        method,
+        headers: opts.body !== undefined ? { 'content-type': 'application/json' } : {},
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        credentials: 'same-origin',
+      });
+    } catch {
+      if (i < tries) { await new Promise((r) => setTimeout(r, 400 * i)); continue; }
+      return { ok: false, status: 0, data: { error: 'We can’t reach the card list. Check your connection and try again.' } };
+    }
+    if (res.status >= 500 && i < tries) { await new Promise((r) => setTimeout(r, 400 * i)); continue; }
+    break;
+  }
   let data = {};
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401 || (res.redirected && !res.url.includes('/api/'))) {
@@ -16,6 +30,11 @@ export async function api(path, opts = {}) {
   }
   return { ok: res.ok, status: res.status, data };
 }
+
+/** A "couldn't load" message with a Try again button (reloads the page). */
+export const tryAgainHtml = (title, message) => `<h3>${esc(title)}</h3><p>${esc(message || 'Please try again in a few seconds.')}</p>
+<p><button type="button" class="btn btn-primary" data-try-again>Try again</button></p>`;
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-try-again]')) location.reload(); });
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = (sel, root = document) => root.querySelector(sel);
