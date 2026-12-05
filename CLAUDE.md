@@ -18,6 +18,21 @@ avoid anything that would sign people out, lose data or change who can sign in, 
 5. Merging to `main` deploys automatically (Cloudflare Workers Builds). Check https://cards.overyondrdev.com.
 Never force-push `main`. Never commit `.dev.vars`, `.env*`, keys or client data.
 
+## Auto-fix
+`.github/workflows/autofix.yml`, `autofix-guard.yml` and `autofix-report.yml` let Yondr Ops fix objective bugs from the
+feedback tool, and build an owner's **Implement** requests, automatically (rules: overyondr-website-v1
+docs/OPERATIONS.md §6.3; flow, setup and security: `Overyondrdev/yondr-ops` README "Auto-fix"). Only issues labelled
+`autofix` by the ops account (variable `AUTOFIX_ACTORS`) start them, and nothing runs until the `OPS_INGEST_TOKEN`,
+`ANTHROPIC_API_KEY` and `AUTOFIX_PR_TOKEN` secrets reach this repository. The builder runs `npm run verify` (syntax,
+secret scan, staging guard, tests, Worker bundle); it may never change sign-in and its public paths (`src/index.js`,
+`src/auth.js`, the session copy), `src/ops-roles.js`, `src/ops-health.js`, the schema (`src/schema.js`, `schema.sql`),
+staging and its fictional people, `scripts/` (incl. the address template), `e2e/`, Wrangler/CI config, dependencies and
+the tests of those areas (`FORBIDDEN`, checked twice). Its pull requests go live only after an owner's **Approve and
+publish** in Ops, which asks the owner to try the branch on staging first (`npm run deploy:staging`). Workers Builds
+deploys the merge; Ops watches that build and the site, and reverts automatically if anything breaks. Keep `FORBIDDEN`
+identical in `autofix.yml` and `autofix-guard.yml`; changes to these workflows go through the owner (CODEOWNERS
+`.github/`).
+
 ## Rules
 - Sign-in on everything except the public card (`/holiday`) and the token-only `GET /api/ops/health` (Yondr Ops' deep
   check, `src/ops-health.js`: `X-Ops-Token` = the `OPS_HEALTH_TOKEN` secret, `{ ok, db_ms }` only, otherwise 401).
