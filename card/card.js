@@ -149,6 +149,6 @@ $('#copy').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboa
 
 /* ---------- boot ---------- */
 layout();
-Promise.all(['base.png','frontclosed.webp','flap.webp','flapinner.webp','flapback.webp','insert1.jpg','insert2.jpg','signoff.png'].map(src=>new Promise(r=>{const i=new Image();i.onload=i.onerror=r;i.src=src})).concat(document.fonts?document.fonts.load('14px Milling').catch(()=>0):[]))
+Promise.all(['base.png','frontclosed.webp','flap.webp','flapinner.webp','flapback.webp','insert1.jpg','insert2.jpg','signoff.png'].map(src=>new Promise(r=>{const i=new Image();i.onload=i.onerror=r;i.src=src})).concat(document.fonts?Promise.all([document.fonts.load('600 14px "Inter Tight"'),document.fonts.load('500 72px Fraunces')]).catch(()=>0):[]))
  .then(async()=>{stage.classList.add('on');state='idle';if(FILM){await wait(900);tilt.style.transition='transform 1.2s ease-in-out';tilt.style.transform='rotateY(-8deg) rotateX(4deg)';rig.style.setProperty('--sx','80%');await wait(1100);tilt.style.transform='none';autoTap()}});
 }

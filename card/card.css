@@ -1,9 +1,12 @@
 /* VOICE: quiet, tactile, confident. No snowfall, no jingles.
    IDEA: the actual Yondr pouch. You unlock it, open it, and are asked to put your phone away.
    PICTURE: the printed pouch artwork, full size, lit like a product shot.
-   COLOUR and TYPE: pouch charcoal, Yondr neon used sparingly, insert cream. Milling (engraved) for labels, Helvetica for copy.
+   COLOUR and TYPE: pouch charcoal, Yondr neon used sparingly, insert cream. Inter Tight for labels and buttons, Fraunces for the countdown, Helvetica for copy.
+   FONTS: the brand's OFL fonts only (copies of public/fonts, licences in public/fonts/OFL-*.txt). Never a licensed
+   desktop font here: the card is public (font licence, 5 Dec 2026).
    LAYOUT: one object centered on a dark field, one action at a time. */
-@font-face{font-family:Milling;src:url(milling.otf) format("opentype");font-display:block}
+@font-face{font-family:"Inter Tight";src:url(inter-tight-600.woff2) format("woff2");font-weight:600;font-display:block}
+@font-face{font-family:Fraunces;src:url(fraunces-500.woff2) format("woff2");font-weight:500;font-display:block}
 :root{--bg:#0b0c0e;--ink:#eceee8;--dim:rgba(236,238,232,.5);--neon:#d9fe6b;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -11,7 +14,7 @@ body{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-hig
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #light{position:fixed;inset:0;background:radial-gradient(55% 45% at 50% 40%,rgba(255,255,255,.075),transparent 72%);pointer-events:none;transition:opacity 2s}
 #grain{position:fixed;inset:0;opacity:.07;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-.lab{font-family:Milling,ui-monospace,monospace;font-size:14px;letter-spacing:.02em;color:var(--dim)}
+.lab{font-family:"Inter Tight","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:600;font-size:14px;letter-spacing:.03em;color:var(--dim)}
 #stage{position:fixed;inset:0;perspective:1700px;opacity:0;transition:opacity 1.2s}
 #stage.on{opacity:1}
 #rig{position:absolute;left:50%;transform-style:preserve-3d;cursor:grab;touch-action:none;transition:transform .7s cubic-bezier(.2,1.25,.4,1)}
@@ -43,7 +46,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .face::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.16) 47%,transparent 64%);background-size:260% 100%;background-position:var(--sx,50%) 0}
 #cf{background-image:url(insert1.jpg)}
 #cb{background-image:url(insert2.jpg);transform:rotateY(180deg)}
-.btn{font-family:Milling,ui-monospace,monospace;font-size:15px;min-height:46px;padding:12px 22px;border-radius:999px;border:1px solid rgba(236,238,232,.22);background:rgba(236,238,232,.04);transition:background .3s,border-color .3s}
+.btn{font-family:"Inter Tight","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:600;font-size:15px;letter-spacing:.03em;min-height:46px;padding:12px 22px;border-radius:999px;border:1px solid rgba(236,238,232,.22);background:rgba(236,238,232,.04);transition:background .3s,border-color .3s}
 .btn:hover,.btn:focus-visible{background:rgba(236,238,232,.1);border-color:rgba(236,238,232,.45);outline:none}
 .btn.go{border-color:var(--neon);color:var(--neon)}
 #cta{position:fixed;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0;transform:translateY(10px);transition:opacity .9s,transform .9s;pointer-events:none}
@@ -69,7 +72,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 
 /* 10-second countdown and Skip (owner, 3 Dec 2026) */
 #away{flex-direction:column;gap:28px}
-.count{font-family:Milling,ui-monospace,monospace;font-size:clamp(72px,18vw,140px);line-height:1;color:var(--neon);font-variant-numeric:tabular-nums}
+.count{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:clamp(72px,18vw,140px);line-height:1;color:var(--neon);font-variant-numeric:tabular-nums}
 .skip{background:none;border:0;color:var(--dim);text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:10px 14px}
 .skip:hover,.skip:focus-visible{color:var(--ink)}
 .skip:focus-visible{outline:2px solid var(--neon);outline-offset:3px;border-radius:6px}
