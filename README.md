@@ -169,7 +169,11 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   Cloudflare doesn't inject its analytics beacon, which the card's CSP would block): exactly `/holiday` and the files listed in
   `CARD_FILES` (`src/holiday.js`) under `/holiday/`, served from `card/` through the `ASSETS` binding
   (`run_worker_first`, so the Worker decides every request). Static files only, no app data or API, its own strict CSP,
-  `noindex`, long cache for media. `/holiday-preview` (the testing address) redirects there. Its address is one
+  `noindex`, long cache for media. Its type is the brand's OFL fonts only (Inter Tight 600 for labels and buttons,
+  Fraunces 500 for the countdown; copies of `public/fonts`): never a licensed desktop or web font such as Milling
+  (205TF), whose licence allows neither a public repository nor this site. `scripts/check-fonts.mjs` (in `npm run check`)
+  fails if a Milling/205TF or any other non-OFL font file is committed (font licence, 5 Dec 2026).
+  `/holiday-preview` (the testing address) redirects there. Its address is one
   value: `CARD_PUBLIC_URL` in `wrangler.jsonc` (default `https://cards.overyondrdev.com/holiday`).
 - **After the holidays: retire it, don't delete it.** Settings → *Retire the digital card*: `/holiday` becomes a short
   "This holiday card has ended" page (410), the staff home just says the list is closed, and **/admin, the exports and

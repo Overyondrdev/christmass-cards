@@ -15,7 +15,7 @@ export const OLD_CARD_PATH = '/holiday-preview';
 // address) without code changes. No trailing slash.
 export const DEFAULT_CARD_URL = 'https://cards.overyondrdev.com/holiday';
 export const CARD_FILES = new Set([
-  'card.css', 'card.js', 'milling.otf', 'base.png', 'signoff.png', 'flap.webp', 'flapback.webp', 'flapinner.webp',
+  'card.css', 'card.js', 'inter-tight-600.woff2', 'fraunces-500.woff2', 'base.png', 'signoff.png', 'flap.webp', 'flapback.webp', 'flapinner.webp',
   'frontclosed.webp', 'insert1.jpg', 'insert2.jpg', 'yondr-holiday.gif', 'yondr-holiday.jpg', 'yondr-holiday.mp4',
 ]);
 export const MEDIA = { gif: 'yondr-holiday.gif', poster: 'yondr-holiday.jpg', mp4: 'yondr-holiday.mp4' };
@@ -64,7 +64,7 @@ const CARD_HEADERS = {
 };
 const TYPES = {
   html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8',
-  otf: 'font/otf', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', gif: 'image/gif', mp4: 'video/mp4',
+  woff2: 'font/woff2', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', gif: 'image/gif', mp4: 'video/mp4',
 };
 
 // Where the card's files come from: the ASSETS binding (production, and any Workers Builds deploy). A staging deploy from
