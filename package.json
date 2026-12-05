@@ -20,8 +20,8 @@
     "e2e:staging": "playwright test --config e2e/playwright.config.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
-    "wrangler": "^4.168.0"
+    "@playwright/test": "^1.65.1",
+    "wrangler": "^4.169.1"
   },
   "engines": {
     "node": ">=22.12"
