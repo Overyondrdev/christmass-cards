@@ -38,6 +38,10 @@ identical in `autofix.yml` and `autofix-guard.yml`; changes to these workflows g
   check, `src/ops-health.js`: `X-Ops-Token` = the `OPS_HEALTH_TOKEN` secret, `{ ok, db_ms }` only, otherwise 401).
 - `src/yondr-session.js` is a copy of overyondr-website-v1 `auth/src/session.js`. Never edit it here; copy the
   upstream file unchanged (CI fails if they differ).
+- Brand type (README "Sign-in" → Brand type): `src/yondr-fonts.js` and `public/yondr-type.css` are unchanged copies
+  of overyondr-website-v1 `scripts/shared/` (CI compares). Staff pages and `/admin` only; the public `/holiday` card
+  keeps its open fonts. The licensed files are never in this repository; `/fonts/205tf-*` comes from the read-only R2
+  binding `YONDR_FONTS`, signed in only.
 - Person fields (Yondr staff: admins, "Added by") use the shared directory picker (overyondr-website-v1
   docs/PLATFORM.md §8). Client name/email fields are customers, not staff: no picker. Exception: the admin list's
   "Added by" **filter** is a dropdown of the people present in the data (owner request, 30 Nov 2026).

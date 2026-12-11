@@ -10,6 +10,8 @@
 //   /closed-preview  the "registration is closed / send the digital card" page (signed in). Once registration
 //            closes (Settings → "Registration closes at", or "Close the list") it is also what / shows; the
 //            add-clients page stays at /list (read-only for staff, full access for admins).
+//   /fonts/205tf-*  the licensed brand fonts (Exposure, Milling) from R2 for the staff pages and /admin, signed in
+//            only, same-origin only (./yondr-fonts.js). Never on the public card. /fonts/<OFL font> stay as they were.
 //   /holiday the public digital card (src/holiday.js): the ONLY paths served without sign-in (plus the old
 //            /holiday-preview testing address, which redirects there). "Retire the digital card" in Settings
 //            turns it into a "this card has ended" page and the staff home into a plain "closed" page; /admin,
@@ -24,9 +26,12 @@ import { ensureSchemaSoft } from './schema.js';
 import { retryRead } from './resilience.js';
 import { isStaging, stagingRoute, withRibbon } from './staging.js';
 import { OPS_HEALTH_PATH, opsHealth } from './ops-health.js';
+import { serveFont } from './yondr-fonts.js';
 
 const PAGES = { '/': '/index.html', '/list': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html', '/closed-preview': '/closed.html' };
-const PROTECTED = new Set(['/', '/list', '/admin', '/admin/', '/index.html', '/admin.html', '/closed-preview', '/closed.html']);
+const PROTECTED = new Set(['/', '/list', '/admin', '/admin/', '/index.html', '/admin.html', '/closed-preview', '/closed.html', '/yondr-type.css']);
+// The licensed brand fonts (205TF): signed in only, from R2 (handbook 13 "Brand type"); the OFL fonts in public/fonts are not.
+const LICENSED_FONT = /^\/fonts\/205tf-/;
 const bytes = new Map();
 function serveStatic(request, path) {
   const f = FILES[PAGES[path] || path];
@@ -158,6 +163,13 @@ async function handle(request, env) {
     }
     let res;
     let user = null;
+    if (LICENSED_FONT.test(url.pathname)) {
+      // The brand fonts: only after the sign-in, same-origin (no CORS); never public, never a download.
+      user = await currentUser(request, env);
+      if (!user) return withHeaders(new Response(null, { status: request.method === 'GET' || request.method === 'HEAD' ? 302 : 401, headers: { location: loginUrl(request), 'cache-control': 'no-store' } }));
+      const font = await serveFont(request, env, { signedIn: true });
+      return withHeaders(font || new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } }));
+    }
     if (url.pathname.startsWith('/api/')) res = await handleApi(request, env, url.pathname.slice(5));
     else if (PROTECTED.has(url.pathname) && !(user = await currentUser(request, env))) {
       // Straight to the Yondr sign-in page (auth.overyondrdev.com) via /auth.

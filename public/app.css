@@ -1,10 +1,9 @@
-/* Yondr Christmas Cards. Yondr Brand Guidelines v1.0 palette and fonts (Fraunces + Inter Tight),
-   with a festive layer: snowfall, ornaments in Lichen / Off-White and one berry accent. */
-@font-face { font-family: 'Fraunces'; src: url(/fonts/fraunces-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Fraunces'; src: url(/fonts/fraunces-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Inter Tight'; src: url(/fonts/inter-tight-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Inter Tight'; src: url(/fonts/inter-tight-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }
-@font-face { font-family: 'Inter Tight'; src: url(/fonts/inter-tight-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+/* Yondr Christmas Cards (staff pages and /admin). Yondr Brand Guidelines v1.0 palette, with a festive layer: snowfall,
+   ornaments in Lichen / Off-White and one berry accent.
+   Type: Exposure and Milling from 205TF, from /yondr-type.css (loaded first; a byte-identical copy of
+   overyondr-website-v1 scripts/shared/yondr-type.css; handbook 13 "Brand type"): H1 Exposure [-20], H2 Milling
+   Triplex 1.5mm, eyebrows and buttons Exposure [-50], body Milling Triplex 1mm. The public card (/holiday, card/)
+   keeps its own open-licence fonts: the licensed fonts are never on a public page. */
 
 :root {
   --forest: #1c300b; --forest-2: #2a4216; --forest-3: #355219; --lichen: #daff6b; --ow: #f4f9d1; --ob: #1e1e1e;
@@ -13,7 +12,7 @@
   --danger: #a3311f; --danger-bg: #fbe4df; --control-h: 40px;
   --berry: #c8473b; --berry-soft: #fbe9e6;
   --ok: #2d7a1b; --ok-bg: #e5f3da; --warn: #8a5300; --warn-bg: #fff0c7; --info: #46536a; --info-bg: #edf0f5;
-  --serif: 'Fraunces', Georgia, serif; --sans: 'Inter Tight', 'Helvetica Neue', Arial, sans-serif;
+  --serif: var(--font-display); --sans: var(--font-text); /* yondr-type.css */
   --r: 18px; --r-sm: 12px; --ease: cubic-bezier(.2, .7, .2, 1);
   --shadow: 0 1px 2px rgb(28 48 11 / .06), 0 8px 24px -12px rgb(28 48 11 / .18);
   /* The room the feedback tab (fixed to the right edge, ~40 px wide) needs: content never sits under it (handbook 13). */
@@ -45,7 +44,7 @@ html { scroll-padding-top: calc(var(--top-h) + 8px); }
 .brand a { color: inherit; text-decoration: none; }
 .brand-logo { flex: none; padding: 4px 0; }
 .brand-logo img { width: 104px; height: auto; }
-.brand-name { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--moss);
+.brand-name { font: var(--weight-eyebrow) 13px/1.4 var(--font-display); letter-spacing: var(--track-eyebrow); text-transform: uppercase; color: var(--moss);
   padding-left: 14px; border-left: 1px solid var(--line-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 a.brand-name:hover { color: var(--forest); text-decoration: underline; text-underline-offset: 4px; }
 .top-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -57,7 +56,7 @@ a.brand-name:hover { color: var(--forest); text-decoration: underline; text-unde
 
 /* ------------------------------------------------------------ buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1.5px solid var(--line-2); background: var(--card);
-  color: var(--forest); border-radius: 999px; min-height: var(--control-h); padding: 0 18px; font-weight: 700; font-size: 15px; line-height: 1.2; text-decoration: none;
+  color: var(--forest); border-radius: 999px; min-height: var(--control-h); padding: 0 18px; font: var(--weight-button) 15px/1.2 var(--font-button); text-decoration: none;
   transition: transform .2s var(--ease), background-color .2s, border-color .2s, box-shadow .2s; white-space: nowrap; }
 .btn:hover { border-color: var(--forest); }
 .btn:active { transform: translateY(1px); }
@@ -84,8 +83,8 @@ a.brand-name:hover { color: var(--forest); text-decoration: underline; text-unde
 .hero { position: relative; overflow: hidden; background: radial-gradient(1200px 500px at 85% -10%, #2f4c14 0%, transparent 60%), var(--forest);
   color: var(--ow); padding: clamp(36px, 6vw, 72px) clamp(16px, 4vw, 48px) 0; }
 .hero-inner { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: center; }
-.eyebrow { margin: 0 0 14px; font-size: 13px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--lichen); }
-.hero h1 { font: 500 clamp(2.4rem, 5.4vw, 4.4rem)/1.03 var(--serif); letter-spacing: -.02em; margin: 0 0 18px; max-width: 15ch; }
+.eyebrow { margin: 0 0 14px; font: var(--weight-eyebrow) 13px/1.4 var(--font-display); letter-spacing: var(--track-eyebrow); text-transform: uppercase; color: var(--lichen); }
+.hero h1 { font: var(--weight-h1) clamp(2.4rem, 5.4vw, 4.4rem)/1.03 var(--font-display); letter-spacing: var(--track-h1); margin: 0 0 18px; max-width: 15ch; }
 .hero h1 em { font-style: normal; color: var(--lichen); }
 .lede { margin: 0 0 22px; max-width: 54ch; font-size: clamp(16px, 1.6vw, 19px); color: rgb(244 249 209 / .86); }
 .deadline { display: inline-flex; align-items: center; gap: 12px; margin: 0 0 26px; padding: 8px 8px 8px 8px; border-radius: 16px;
@@ -134,7 +133,7 @@ a.brand-name:hover { color: var(--forest); text-decoration: underline; text-unde
 /* ------------------------------------------------------------ list */
 .list-wrap { max-width: 1180px; margin: 0 auto; padding: clamp(28px, 4vw, 48px) clamp(16px, 4vw, 48px) 24px; outline: 0; }
 .list-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-.list-head h2 { font: 500 clamp(1.9rem, 3vw, 2.5rem)/1.05 var(--serif); margin: 0; color: var(--forest); letter-spacing: -.01em; }
+.list-head h2 { font: var(--weight-h2) clamp(1.9rem, 3vw, 2.5rem)/1.05 var(--font-h2); margin: 0; color: var(--forest); letter-spacing: 0; }
 .sub { margin: 6px 0 0; color: var(--moss); }
 .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .search { display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; color: var(--moss); min-width: min(320px, 100%); }
@@ -166,7 +165,7 @@ a.brand-name:hover { color: var(--forest); text-decoration: underline; text-unde
 .s-unverified { background: var(--info-bg); color: var(--info); }
 .empty { text-align: center; padding: 48px 20px 56px; background: var(--card); border: 1.5px dashed var(--line-2); border-radius: var(--r); }
 .empty svg { margin: 0 auto 14px; }
-.empty h3 { font: 500 1.7rem/1.1 var(--serif); color: var(--forest); margin: 0 0 8px; }
+.empty h3 { font: var(--weight-h2) 1.7rem/1.1 var(--font-h2); color: var(--forest); margin: 0 0 8px; }
 .empty p { margin: 0 auto 20px; max-width: 44ch; color: var(--moss); }
 .empty .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .attrib { font-size: 12.5px; color: var(--moss); }
@@ -188,7 +187,7 @@ dialog::backdrop { background: rgb(20 30 10 / .55); backdrop-filter: blur(3px); 
 @keyframes pop { from { transform: scale(.97); opacity: 0; } }
 .d-head, .stepper, .d-foot { flex: none; }
 .d-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 24px; background: var(--forest); color: var(--ow); }
-.d-head h2 { font: 500 1.6rem/1.1 var(--serif); margin: 0; }
+.d-head h2 { font: var(--weight-h2) 1.6rem/1.1 var(--font-h2); margin: 0; }
 .d-head p { margin: 4px 0 0; font-size: 14px; color: rgb(244 249 209 / .7); }
 .d-head .icon-btn { color: var(--ow); }
 .d-head .icon-btn:hover { background: rgb(244 249 209 / .1); color: var(--ow); }
@@ -220,7 +219,7 @@ legend { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transfor
 .check-head { display: flex; gap: 14px; align-items: flex-start; }
 .check-head .badge { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--warn-bg); color: var(--warn); }
 .check-head .badge.ok { background: var(--ok-bg); color: var(--ok); }
-.check-head h3 { font: 500 1.5rem/1.15 var(--serif); margin: 2px 0 4px; color: var(--forest); }
+.check-head h3 { font: var(--weight-h2) 1.5rem/1.15 var(--font-h2); margin: 2px 0 4px; color: var(--forest); }
 .check-head p { margin: 0; color: var(--moss); }
 .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .addr-card { border: 1.5px solid var(--line); border-radius: var(--r); padding: 16px; background: var(--card); }
@@ -246,7 +245,7 @@ legend { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transfor
 .stepper li.done b { background: var(--ow); color: var(--forest); border-color: var(--ow); }
 .drop { display: grid; place-items: center; text-align: center; gap: 10px; padding: 44px 20px; border: 2px dashed var(--line-2); border-radius: var(--r); background: var(--card); transition: border-color .2s, background-color .2s; cursor: pointer; }
 .drop:hover, .drop.over { border-color: var(--forest); background: #fbfff0; }
-.drop h3 { font: 500 1.5rem/1.15 var(--serif); margin: 0; color: var(--forest); }
+.drop h3 { font: var(--weight-h2) 1.5rem/1.15 var(--font-h2); margin: 0; color: var(--forest); }
 .drop p { margin: 0; color: var(--moss); }
 .drop .doc { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--lichen); color: var(--forest); }
 .or { display: flex; align-items: center; gap: 12px; margin: 20px 0 12px; font-size: 13px; color: var(--moss); font-weight: 600; text-transform: uppercase; letter-spacing: .12em; }
@@ -264,7 +263,7 @@ legend { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transfor
 .progress { height: 10px; border-radius: 999px; background: var(--mist); overflow: hidden; }
 .progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--forest), #4d7a1f); border-radius: inherit; transition: width .3s var(--ease); }
 .checking { text-align: center; padding: 60px 20px; display: grid; gap: 16px; max-width: 460px; margin: 0 auto; }
-.checking h3 { font: 500 1.6rem/1.1 var(--serif); margin: 0; color: var(--forest); }
+.checking h3 { font: var(--weight-h2) 1.6rem/1.1 var(--font-h2); margin: 0; color: var(--forest); }
 .checking p { margin: 0; color: var(--moss); }
 .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .rows { display: grid; gap: 10px; }
@@ -282,7 +281,7 @@ legend { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transfor
 .seg button[aria-pressed="true"] { background: var(--forest); color: var(--lichen); }
 .finish { text-align: center; padding: 56px 20px; display: grid; gap: 12px; justify-items: center; }
 .finish .big { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: var(--lichen); color: var(--forest); animation: pop .5s var(--ease); }
-.finish h3 { font: 500 2rem/1.1 var(--serif); margin: 8px 0 0; color: var(--forest); }
+.finish h3 { font: var(--weight-h2) 2rem/1.1 var(--font-h2); margin: 8px 0 0; color: var(--forest); }
 .finish p { margin: 0; color: var(--moss); max-width: 46ch; }
 
 /* ------------------------------------------------------------ toasts */
@@ -296,7 +295,7 @@ legend { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transfor
 /* ------------------------------------------------------------ admin */
 .admin-wrap { max-width: 1320px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 40px) 60px; }
 .admin-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-.admin-head h1 { font: 500 clamp(2rem, 3.4vw, 2.8rem)/1 var(--serif); color: var(--forest); margin: 0; }
+.admin-head h1 { font: var(--weight-h1) clamp(2rem, 3.4vw, 2.8rem)/1 var(--font-display); letter-spacing: var(--track-h1); color: var(--forest); margin: 0; }
 .admin-head p { margin: 6px 0 0; color: var(--moss); }
 .tabs { display: flex; gap: 4px; border-bottom: 1.5px solid var(--line); margin-bottom: 22px; overflow-x: auto; }
 .tabs button { border: 0; background: transparent; padding: 10px 14px; font-weight: 700; color: var(--moss); border-bottom: 3px solid transparent; margin-bottom: -1.5px; white-space: nowrap; }
@@ -306,12 +305,12 @@ legend { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transfor
 .kpi.dark { background: var(--forest); color: var(--ow); border-color: var(--forest); }
 .kpi small { display: block; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--moss); }
 .kpi.dark small { color: var(--sage); }
-.kpi b { display: block; font: 500 2.5rem/1.1 var(--serif); margin-top: 6px; }
+.kpi b { display: block; font: var(--weight-h1) 2.5rem/1.1 var(--font-display); letter-spacing: var(--track-h1); margin-top: 6px; }
 .kpi.dark b { color: var(--lichen); }
 .kpi span { font-size: 13.5px; color: var(--moss); }
 .kpi.dark span { color: rgb(244 249 209 / .7); }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; box-shadow: var(--shadow); min-width: 0; }
-.panel h3 { margin: 0 0 14px; font: 500 1.3rem/1.2 var(--serif); color: var(--forest); }
+.panel h3 { margin: 0 0 14px; font: var(--weight-h2) 1.3rem/1.2 var(--font-h2); color: var(--forest); }
 .split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
 .split-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 .bars { display: grid; gap: 10px; }
@@ -362,7 +361,7 @@ legend { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transfor
 .contact-who strong { color: var(--warn); }
 .contact-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .contact-list { display: block; }
-.contact-list h3 { margin: 0 0 8px; font: 500 1.2rem/1.2 var(--serif); color: var(--forest); }
+.contact-list h3 { margin: 0 0 8px; font: var(--weight-h2) 1.2rem/1.2 var(--font-h2); color: var(--forest); }
 .contact-list ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; }
 .contact-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--mist); }
 .contact-list .count { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); white-space: nowrap; }
@@ -397,7 +396,7 @@ td.addr { min-width: 220px; }
 .switch input:checked { background: var(--forest); }
 .switch input:checked::after { transform: translateX(18px); background: var(--lichen); }
 .gate { min-height: 70vh; display: grid; place-items: center; text-align: center; padding: 40px 20px; }
-.gate h1 { font: 500 2.4rem/1.1 var(--serif); color: var(--forest); margin: 0 0 10px; }
+.gate h1 { font: var(--weight-h1) 2.4rem/1.1 var(--font-display); letter-spacing: var(--track-h1); color: var(--forest); margin: 0 0 10px; }
 .gate p { color: var(--moss); margin: 0 0 20px; }
 
 /* ------------------------------------------------------------ sign out */
@@ -411,7 +410,7 @@ td.addr { min-width: 220px; }
 .tour-art .x:hover { background: rgb(244 249 209 / .1); color: var(--ow); }
 .tour-body { padding: 26px 30px 8px; overflow: auto; }
 .tour-body .count { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--moss); }
-.tour-body h2 { font: 500 1.9rem/1.12 var(--serif); color: var(--forest); margin: 0 0 10px; }
+.tour-body h2 { font: var(--weight-h2) 1.9rem/1.12 var(--font-h2); color: var(--forest); margin: 0 0 10px; }
 .tour-body p { margin: 0 0 12px; color: #3b4433; }
 .tour-body ul.ticks { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; gap: 8px; }
 .tour-body ul.ticks li { position: relative; padding-left: 28px; }
@@ -470,6 +469,11 @@ td.addr { min-width: 220px; }
   .ornaments { position: absolute; right: -40px; top: 0; width: 200px; opacity: .55; margin: 0; pointer-events: none; }
   .split, .split-3 { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* 761-960 px: the ornaments hang at the hero's top right, so the hero's text keeps clear of their column (text never
+   sits on artwork; Milling runs wider than Inter Tight). Below 761 px they are hidden. */
+@media (min-width: 761px) and (max-width: 960px) {
+  .hero-copy > :is(.eyebrow, h1, .lede, .closed-note) { max-width: min(100%, calc(100% - 200px)); }
 }
 @media (max-width: 760px) {
   .steps { grid-template-columns: 1fr; gap: 12px; }
@@ -584,7 +588,7 @@ fieldset.closes legend small { font-weight: 400; color: var(--moss); }
   .count-note { font-size: 16px; margin-bottom: 4px; }
 }
 .send-title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; position: relative; }
-.send-title-row h2, .retired-title { margin: 0; font: 500 clamp(1.6rem, 3.2vw, 2.2rem)/1.15 var(--serif); color: var(--forest); }
+.send-title-row h2, .retired-title { margin: 0; font: var(--weight-h2) clamp(1.6rem, 3.2vw, 2.2rem)/1.15 var(--font-h2); color: var(--forest); }
 .help-btn { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--card); color: var(--forest); font: 700 14px/1 var(--sans); cursor: pointer; }
 .help-btn:hover { border-color: var(--forest); }
 .help-pop { margin: auto; max-width: min(420px, calc(100vw - 32px)); padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ob); box-shadow: var(--shadow); font-size: 15px; }

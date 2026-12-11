@@ -36,6 +36,15 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   one-time-code sign-in and the app's own 30-day session cookie were removed in November 2026; `/signin` only
   redirects to `/auth` so old links work. Their D1 tables (`login_codes`, `sessions`) are left unused (data is
   additive-only).
+- **Brand type** (Exposure and Milling from 205TF; owner's decision of 11 Dec 2026, overyondr-website-v1 handbook 13
+  "Brand type"): the staff pages (`/`, `/list`, `/closed-preview`) and `/admin` load `/yondr-type.css` first. H1 is
+  Exposure [-20], H2 Milling Triplex 1.5mm, eyebrows, the header label and buttons Exposure [-50], and body Milling
+  Triplex 1mm. The font files are licensed, so they are never in this repository (`scripts/check-fonts.mjs`). The Worker
+  serves them at `/fonts/205tf-*` from the private R2 bucket `yondr-v1-licensed-fonts` (binding `YONDR_FONTS`, read only,
+  production and staging) **after the sign-in**, same-origin only (no CORS, `Cross-Origin-Resource-Policy: same-origin`,
+  `private` caching). `src/yondr-fonts.js` and `public/yondr-type.css` are unchanged copies of `scripts/shared/` in
+  overyondr-website-v1 (CI job `shared-type` compares). **The public card (`/holiday`) keeps its open fonts.** So do the
+  emails, which can't load the brand fonts.
 
 ## What it does
 - **First-visit guide**: three short steps (welcome, how to add clients, then a choice to download the address
@@ -172,7 +181,8 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   `noindex`, long cache for media. Its type is the brand's OFL fonts only (Inter Tight 600 for labels and buttons,
   Fraunces 500 for the countdown; copies of `public/fonts`): never a licensed desktop or web font such as Milling
   (205TF), whose licence allows neither a public repository nor this site. `scripts/check-fonts.mjs` (in `npm run check`)
-  fails if a Milling/205TF or any other non-OFL font file is committed (font licence, 5 Dec 2026).
+  fails if a Milling/205TF or any other non-OFL font file is committed (font licence, 5 Dec 2026). The staff pages use
+  the brand fonts from R2 behind the sign-in (Sign-in → Brand type); the card never does.
   `/holiday-preview` (the testing address) redirects there. Its address is one
   value: `CARD_PUBLIC_URL` in `wrangler.jsonc` (default `https://cards.overyondrdev.com/holiday`).
 - **After the holidays: retire it, don't delete it.** Settings → *Retire the digital card*: `/holiday` becomes a short
@@ -332,6 +342,7 @@ or its CI failed.
 | `src/address.js` | Address rules, Census / OpenStreetMap lookups, optional Google |
 | `src/auth.js` | Who is signed in (the Yondr session; `DEV_EMAIL` locally) |
 | `src/yondr-session.js` | Shared Yondr sign-in cookie check (copy of the auth service's `session.js`) |
+| `src/yondr-fonts.js`, `public/yondr-type.css` | The brand type (unchanged copies of overyondr-website-v1 `scripts/shared/`): `/fonts/205tf-*` from R2, signed in only |
 | `src/schema.js` / `schema.sql` | D1 tables (applied automatically) |
 | `src/holiday.js` | The public digital card: exact public paths, its headers, the retired page |
 | `src/resilience.js` | Brief retries for reads; non-essential steps that never fail a request |
