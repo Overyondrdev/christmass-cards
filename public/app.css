@@ -467,6 +467,8 @@ td.addr { min-width: 220px; }
 @media (max-width: 960px) {
   .hero-inner { grid-template-columns: 1fr; }
   .ornaments { position: absolute; right: -40px; top: 0; width: 200px; opacity: .55; margin: 0; pointer-events: none; }
+  /* Text never sits on the artwork: the hero's text keeps clear of the ornaments' column (Milling runs wider). */
+  .hero-copy > :not(.hero-actions):not(.sheet-cta):not(.hero-help) { max-width: min(100%, calc(100% - 200px)); }
   .split, .split-3 { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
