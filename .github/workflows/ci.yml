@@ -46,5 +46,19 @@ jobs:
             exit 1
           }
 
+  # The brand type (handbook 13 "Brand type"): src/yondr-fonts.js and public/yondr-type.css must stay unchanged copies
+  # of overyondr-website-v1 scripts/shared, which every signed-in *.overyondrdev.com tool shares.
+  shared-type:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          base=https://raw.githubusercontent.com/Overyondrdev/overyondr-website-v1/main/scripts/shared
+          curl -fsSL "$base/fonts.js" -o upstream-fonts.js
+          curl -fsSL "$base/yondr-type.css" -o upstream-type.css
+          cmp upstream-fonts.js src/yondr-fonts.js || { echo "::error file=src/yondr-fonts.js::Differs from overyondr-website-v1/scripts/shared/fonts.js. Copy that file here unchanged."; exit 1; }
+          cmp upstream-type.css public/yondr-type.css || { echo "::error file=public/yondr-type.css::Differs from overyondr-website-v1/scripts/shared/yondr-type.css. Copy that file here unchanged."; exit 1; }
+
 # Deploys are handled by Cloudflare Workers Builds (Git integration: every push to main), not by Actions,
 # so no Cloudflare secrets are stored in GitHub.
