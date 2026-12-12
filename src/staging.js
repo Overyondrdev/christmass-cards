@@ -177,22 +177,37 @@ code.key{display:block;padding:12px;background:#F4F9D1;border-radius:8px;font-si
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 form{margin:0}
 </style></head><body>${RIBBON}<main><p class="muted"><a href="/">← Christmas Cards (staging)</a> · <a href="/admin">Admin</a> · <a href="/__staging/">Staging tools</a></p>${body}</main></body></html>`,
-  { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store, no-transform' } });
 }
 
 /** The ribbon on every staging page, so nobody mistakes it for the live app. */
 export const RIBBON =
   '<div role="note" aria-label="Staging" style="position:fixed;z-index:2147483646;left:50%;bottom:10px;transform:translateX(-50%);max-width:calc(100% - 24px);box-sizing:border-box;background:#B3261E;color:#fff;font:700 13px/1.3 Arial,sans-serif;letter-spacing:.04em;padding:7px 14px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.25);text-align:center">STAGING · test data, not the live card list · <a href="/__staging/" style="color:#fff">Staging tools</a></div>';
 
+/** The feedback tool's staging twin: staging pages load its widget, so nothing from staging reaches live feedback. */
+export const STAGING_FEEDBACK = 'https://staging-feedback.overyondrdev.com';
+const LIVE_FEEDBACK = 'https://feedback.overyondrdev.com';
+
 /** Add the ribbon to an HTML response (staging only). */
 export async function withRibbon(res) {
   if (!(res.headers.get('content-type') || '').includes('text/html') || !res.body) return res;
   const html = await res.text();
   if (html.includes('aria-label="Staging"')) return new Response(html, res);
-  const out = html.replace(/<title>/i, '<title>[STAGING] ').replace(/<body([^>]*)>/i, (m) => m + RIBBON);
+  const out = html
+    .replace(/<title>/i, '<title>[STAGING] ')
+    .replace(/<body([^>]*)>/i, (m) => m + RIBBON)
+    // The feedback widget from the feedback tool's staging twin (never the live tool from staging).
+    .replace(`${LIVE_FEEDBACK}/widget.js`, `${STAGING_FEEDBACK}/widget.js`);
   const headers = new Headers(res.headers);
   headers.delete('etag');
   headers.delete('content-length');
+  // The CSP allows the staging twin instead of the live tool.
+  const csp = headers.get('content-security-policy');
+  if (csp) headers.set('content-security-policy', csp.split(LIVE_FEEDBACK).join(STAGING_FEEDBACK));
+  // no-transform: Cloudflare then leaves the page as it is and doesn't add its Web Analytics beacon (a zone setting for
+  // overyondrdev.com), which the CSP blocks: one console error on every staging page, nothing measured.
+  const cc = headers.get('cache-control');
+  headers.set('cache-control', cc ? (/no-transform/i.test(cc) ? cc : `${cc}, no-transform`) : 'no-cache, no-transform');
   return new Response(out, { status: res.status, headers });
 }
 

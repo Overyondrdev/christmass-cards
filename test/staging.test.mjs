@@ -100,6 +100,22 @@ test('staging: the ribbon is on every page (staff, card), never in production', 
   assert.ok(!live.includes('aria-label="Staging"'));
 });
 
+test("staging: staff pages load the feedback tool's staging twin (CSP too) and are sent no-transform; production unchanged", async () => {
+  const { prod, staging } = await envs();
+  const res = await req({ ...staging, DEV_EMAIL: 'x@overyondr.com' }, '/closed-preview');
+  const html = await res.text();
+  assert.match(html, /https:\/\/staging-feedback\.overyondrdev\.com\/widget\.js/);
+  assert.doesNotMatch(html, /https:\/\/feedback\.overyondrdev\.com/);
+  const csp = res.headers.get('content-security-policy');
+  assert.match(csp, /script-src [^;]*https:\/\/staging-feedback\.overyondrdev\.com/);
+  assert.doesNotMatch(csp, /https:\/\/feedback\.overyondrdev\.com/);
+  assert.match(res.headers.get('cache-control'), /no-transform/);
+  const live = await req({ ...prod, DEV_EMAIL: 'x@overyondr.com' }, '/closed-preview', { base: 'https://cards.overyondrdev.com' });
+  const liveHtml = await live.text();
+  assert.match(liveHtml, /https:\/\/feedback\.overyondrdev\.com\/widget\.js/);
+  assert.match(live.headers.get('content-security-policy'), /script-src [^;]*https:\/\/feedback\.overyondrdev\.com/);
+});
+
 test('check-staging: the real config passes; staging settings in production, or shared resources, fail', () => {
   const cfg = parseJsonc(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
   assert.deepEqual(stagingProblems(cfg), []);
