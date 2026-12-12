@@ -204,6 +204,10 @@ the public card (`/holiday`), which keeps its own strict CSP.
 sign-in as the live list, plus (only when `STAGING = "1"`, which only the `staging` environment in `wrangler.jsonc`
 sets; `src/staging.js`):
 - a red **STAGING · test data** ribbon on every page (the card too), `[STAGING]` in the tab title;
+- **the feedback tool's staging twin** on the staff pages: `https://staging-feedback.overyondrdev.com/widget.js` instead
+  of the live widget, and the CSP allows that host instead of the live one (`withRibbon`), so feedback tried on staging
+  never lands in live feedback; pages are sent with `Cache-Control: … no-transform`, so Cloudflare doesn't add the
+  zone's Web Analytics beacon, which the CSP would block;
 - a **test sign-in** for the fictional people (owner, card-team admin, three staff), used by the end-to-end tests and
   by owners trying other roles (**Staging tools**, `/__staging/`, *Try it as someone else*);
 - **open / closed / retired**: Staging tools (or `POST /__staging/state` with a CI key) switch the list between its
