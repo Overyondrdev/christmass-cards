@@ -359,3 +359,19 @@ or its CI failed.
 | `public/` | Pages, scripts, styles, fonts, brand files and the address spreadsheet (bundled by `scripts/bundle.mjs`) |
 | `scripts/make-template.py` | Rebuilds `public/yondr-christmas-card-list.xlsx` (needs openpyxl) |
 | `test/` | Unit tests (`node --test`) |
+
+## Tour
+
+The staff page's tutorial (owner, 13 Dec 2026; handbook 13 "Tours"): the platform's one tour, `public/yondr-tour.js` and `yondr-tour.css`, **vendored unchanged** (CI compares them with overyondr-website-v1; Cards doesn't use the UI kit, but the files are self-contained), replacing the three-slide guide (`users.tutorial_done_at` and `POST /api/tutorial` stay for open pages, unused). Shown **once, on a person's first visit** (not when the list is closed to them), tracked by login in D1 (`tour_progress`; `GET`/`POST /api/tour`, `src/tour.js`); Skip and Escape count as seen; **See how it works** replays it. The spreadsheet routes the guide described are on the page itself (the sheet panel and the empty list).
+
+| # | Who | Title | Text |
+| --- | --- | --- | --- |
+| 1 | everyone | Add your clients | Add one person at a time, or upload our address spreadsheet. |
+| 2 | everyone | Your list | Only you and the card team see it. Fix anything marked Needs a look. |
+| 3 | card team (admins) | For the card team | Admin has everyone’s clients, the deadline and the export. |
+
+A new feature: a step with `since: TOUR_VERSION + 1` and a bumped `TOUR_VERSION` (people who saw the tour get a mini
+tour of only the new steps, once); `major: false` keeps it out of the full tour (put its text in Help). Staging resets
+empty `tour_progress`, so test people start fresh; the tour's end-to-end spec covers the first visit, Skip, replay, the
+mini tour after a version bump, a role step and the phone bottom card; other specs switch it off
+(`localStorage['yondr-tour.off'] = '1'`).
