@@ -509,7 +509,7 @@ const SPREADSHEET_HELP = `
 // since: TOUR_VERSION + 1, then bump TOUR_VERSION (people who saw the tour get a mini tour of the new steps, once).
 const TOUR_VERSION = 1;
 const TOUR_STEPS = [
-  { id: 'add', target: '[data-actions]', title: 'Add your clients', body: 'Add one person at a time, or upload our address spreadsheet.', since: 1 },
+  { id: 'add', target: '[data-add]', title: 'Add your clients', body: 'Add one person at a time, or upload our address spreadsheet.', since: 1 },
   { id: 'list', target: '[data-clients]', title: 'Your list', body: 'Only you and the card team see it. Fix anything marked Needs a look.', since: 1 },
   { id: 'admin', target: '[data-admin]', roles: ['admin'], title: 'For the card team', body: 'Admin has everyone’s clients, the deadline and the export.', since: 1 },
 ];
