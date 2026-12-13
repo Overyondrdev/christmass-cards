@@ -59,6 +59,11 @@ jobs:
           curl -fsSL "$base/yondr-type.css" -o upstream-type.css
           cmp upstream-fonts.js src/yondr-fonts.js || { echo "::error file=src/yondr-fonts.js::Differs from overyondr-website-v1/scripts/shared/fonts.js. Copy that file here unchanged."; exit 1; }
           cmp upstream-type.css public/yondr-type.css || { echo "::error file=public/yondr-type.css::Differs from overyondr-website-v1/scripts/shared/yondr-type.css. Copy that file here unchanged."; exit 1; }
+          # The platform's one tour (handbook 13 "Tours"), vendored unchanged (Cards doesn't use the UI kit).
+          for f in yondr-tour.js yondr-tour.css; do
+            curl -fsSL "$base/$f" -o "upstream-$f"
+            cmp "upstream-$f" "public/$f" || { echo "::error file=public/$f::Differs from overyondr-website-v1/scripts/shared/$f. Copy that file here unchanged."; exit 1; }
+          done
 
 # Deploys are handled by Cloudflare Workers Builds (Git integration: every push to main), not by Actions,
 # so no Cloudflare secrets are stored in GitHub.

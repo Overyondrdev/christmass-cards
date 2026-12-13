@@ -24,7 +24,7 @@ if (bad.length) {
   for (const f of bad) console.error('  ' + f);
   process.exit(1);
 }
-const copies = [['src/yondr-fonts.js', 'fonts.js'], ['public/yondr-type.css', 'yondr-type.css']]
+const copies = [['src/yondr-fonts.js', 'fonts.js'], ['public/yondr-type.css', 'yondr-type.css'], ['public/yondr-tour.js', 'yondr-tour.js'], ['public/yondr-tour.css', 'yondr-tour.css']]
   .filter(([f, src]) => !readFileSync(f, 'utf8').includes(`Source of truth: overyondr-website-v1/scripts/shared/${src}`));
 const writes = files.filter((f) => /^src\/.*\.js$/.test(f) && /YONDR_FONTS\s*\.\s*(put|delete|createMultipartUpload)\b/.test(readFileSync(f, 'utf8')));
 if (copies.length || writes.length) {

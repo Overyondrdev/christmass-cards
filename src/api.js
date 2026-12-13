@@ -5,6 +5,7 @@ import { currentUser, roleOf, isOwner } from './auth.js';
 import { CSRF_HEADER as OPS_CSRF_HEADER, OPS_ORIGIN, OPS_ROLES_PATH, opsRoles } from './ops-roles.js';
 import { cardLinks } from './holiday.js';
 import { verifyMany, verifyAddress, cleanAddress, norm, FIELDS } from './address.js';
+import { tourGet, tourSave } from './tour.js';
 
 const now = () => new Date().toISOString();
 const json = (data, status = 200, headers = {}) =>
@@ -362,7 +363,7 @@ export async function handleApi(request, env, path) {
       if (opsPath && request.headers.get(OPS_CSRF_HEADER) !== '1') return err(403, 'Missing X-Yondr-Cards header.');
       if (origin && new URL(origin).host !== url.host && !(opsPath && origin === OPS_ORIGIN)) return err(403, 'Cross-origin request blocked');
       const s = await retryRead(() => settings(env.DB));
-      if (s.registrationClosed && !isAdmin && parts[0] !== 'check' && parts[0] !== 'tutorial') return err(403, 'The card list is closed for this year. Contact the card team to make changes.');
+      if (s.registrationClosed && !isAdmin && parts[0] !== 'check' && parts[0] !== 'tutorial' && parts[0] !== 'tour') return err(403, 'The card list is closed for this year. Contact the card team to make changes.');
       // Changes are not retried: a retry could save them twice.
       return await route(request, env, user, role, isAdmin, m, url, parts);
     }
@@ -390,6 +391,11 @@ async function route(request, env, user, role, isAdmin, m, url, parts) {
       tutorialDone: !!me.tutorial_done_at, department: me.department || '', card: cardLinks(env),
       // Web OAuth client for "Save as Gmail draft" (not secret). Empty = drafts not set up; the page says so.
       gmailClientId: gmailClientId(env) });
+  }
+  // The tour (src/tour.js): which version this person has seen. tutorial is the old guide's call, kept for open pages.
+  if (parts[0] === 'tour' && parts.length === 1 && (m === 'GET' || m === 'POST')) {
+    const t = m === 'GET' ? await tourGet(env.DB, user.email, request.url) : await tourSave(env.DB, user.email, await request.json().catch(() => null));
+    return json(t.body, t.status);
   }
   if (parts[0] === 'tutorial' && m === 'POST') {
     await env.DB.prepare('UPDATE users SET tutorial_done_at = ? WHERE email = ?').bind(now(), user.email).run();

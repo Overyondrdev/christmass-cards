@@ -35,11 +35,14 @@ export async function signInAs(context, email) {
   expect(res.status(), `test sign-in as ${email}`).toBe(200);
 }
 
-/** A new page signed in as this person, with the first-visit guide already done. */
-export async function pageAs(browser, email, options = {}) {
+/**
+ * A new page signed in as this person. Staging resets give test people a fresh start, so the first-visit tour
+ * (yondr-tour.js) stays away unless `tour: true` (e2e/10-tour.spec.mjs).
+ */
+export async function pageAs(browser, email, { tour = false, ...options } = {}) {
   const context = await browser.newContext({ baseURL: BASE, viewport: { width: 1280, height: 900 }, ...proxy, ...options });
+  if (!tour) await context.addInitScript(() => { try { localStorage.setItem('yondr-tour.off', '1'); } catch { /* ignore */ } });
   await signInAs(context, email);
-  await context.request.post('/api/tutorial', { headers: { origin: BASE }, data: {} });
   return context.newPage();
 }
 
