@@ -2,6 +2,8 @@
 // Keep schema.sql in sync for anyone applying it by hand.
 import { sleep } from './resilience.js';
 
+import { TOUR_TABLE } from './tour.js';
+
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS clients (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -94,7 +96,8 @@ export const SCHEMA = [
     key TEXT PRIMARY KEY,
     result TEXT NOT NULL,
     created_at TEXT NOT NULL
-  )`,
+  )`,  // The staff page's tour: which version each person has seen (src/tour.js, handbook 13 "Tours").
+  TOUR_TABLE,
 ];
 
 // Columns added after the first release (CREATE TABLE IF NOT EXISTS doesn't add them to existing tables).

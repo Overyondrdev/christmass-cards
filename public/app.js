@@ -22,7 +22,7 @@ async function boot() {
   if (s.registrationClosed && !me.data.isAdmin) { $('[data-closed]').hidden = false; $('[data-actions]').hidden = true; $('.hero-help').hidden = true; $('[data-sheet-cta]').hidden = true; }
   setupSignout(me.data.via);
   await load();
-  if (!me.data.tutorialDone && !(s.registrationClosed && !me.data.isAdmin)) tour();
+  if (!(s.registrationClosed && !me.data.isAdmin) && tourFor()) cardTour.auto();
 }
 
 async function load() {
@@ -501,90 +501,26 @@ const SPREADSHEET_HELP = `
   </table>
   <p class="btn-row"><a class="btn btn-primary btn-sm" href="${TEMPLATE_URL}" download><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download the address spreadsheet</a>${sheetsLink('btn btn-sm')}</p>`;
 
-const TOUR_ICONS = {
-  card: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="m4 8 8 6 8-6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-  person: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-  sheet: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M4 9h16M4 15h16M10 3v18" stroke="currentColor" stroke-width="2"/></svg>',
-  check: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  download: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  upload: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  sheets: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h7M12 10v7" stroke="currentColor" stroke-width="1.8"/></svg>',
-  plus: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
-};
-
-function tour(start = 0) {
-  const s = state.me.settings;
-  const deadline = s.deadline ? new Date(s.deadline + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : '';
-  const slides = [
-    { icon: 'card', title: 'Welcome to the Christmas card list', html: `
-      <p>This year Yondr is sending Christmas cards to our valued clients and partners. Use this page to tell the card team who should get one from you.</p>
-      <ul class="ticks">
-        <li>We check every address and suggest fixes, so cards arrive.</li>
-        <li>Only you and the card team can see the clients you add.</li>
-      </ul>
-      ${deadline ? `<p class="deadline deadline-light">${deadlineBadge(s.deadline)}</p>` : ''}` },
-    { icon: 'person', title: 'Add your clients', html: `
-      <div class="tour-split">
-        <div><h3>One at a time</h3>
-          <p>Choose <b>Add a client</b> and fill in your department, the name for the envelope, their organization and the full mailing address, including the country.</p></div>
-        <div><h3>With a spreadsheet</h3>
-          <p>Download our address spreadsheet, add one row per person, then choose <b>Upload a list</b>.</p>
-          <p class="need">Needed for each person: name, organization, street address, city, state or region, postal code and country.</p>
-          <p class="btn-row"><a class="btn btn-primary btn-sm" href="${TEMPLATE_URL}" download><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Excel</a>${sheetsLink('btn btn-sm').replace('Open in Google Sheets', 'Google Sheets')}</p></div>
-      </div>
-      <p>When you save, we check each address. If something looks off, you can accept our suggested fix with one click.</p>` },
-    { icon: 'check', title: 'You’re ready', html: `
-      <p>Anything marked <b>Needs a look</b> has an address we couldn’t confirm. You can edit or remove clients until the deadline. If a colleague already added someone, we’ll tell you.</p>
-      <p class="tour-q">How would you like to start?</p>
-      <div class="tour-actions">
-        <a class="tour-action" href="${TEMPLATE_URL}" download data-act="download">${TOUR_ICONS.download}<b>Download the spreadsheet</b><span>Excel file, fill it in, then upload it</span></a>
-        <a class="tour-action" href="${SHEETS_COPY_URL}" target="_blank" rel="noopener" data-act="sheets">${TOUR_ICONS.sheets}<b>Open in Google Sheets</b><span>Your own private copy</span></a>
-        <button class="tour-action" type="button" data-act="upload">${TOUR_ICONS.upload}<b>Upload a spreadsheet</b><span>Excel or CSV, ready to go</span></button>
-        <button class="tour-action" type="button" data-act="add">${TOUR_ICONS.plus}<b>Add a client manually</b><span>One person at a time</span></button>
-      </div>` },
-  ];
-  let i = Math.min(start, slides.length - 1);
-  const d = makeDialog('modal tour', `
-    <div class="tour-art"><div class="snow" aria-hidden="true"></div><span class="art" data-art></span>
-      <button class="icon-btn x" type="button" data-skip aria-label="Close guide">${ICONS.close}</button></div>
-    <div class="tour-body" data-body></div>
-    <div class="tour-foot"><div class="dots" aria-hidden="true">${slides.map(() => '<i></i>').join('')}</div>
-      <button class="btn btn-text" type="button" data-prev>Back</button><button class="btn btn-primary" type="button" data-next>Next</button></div>`);
-  d.setAttribute('aria-labelledby', 'tour-title');
-  d.addEventListener('close', () => { if (!state.me.tutorialDone) api('tutorial', { method: 'POST', body: {} }); state.me.tutorialDone = true; });
-  const last = () => i === slides.length - 1;
-  function show() {
-    const sl = slides[i];
-    $('[data-art]', d).innerHTML = TOUR_ICONS[sl.icon];
-    $('[data-body]', d).innerHTML = `<p class="count">Step ${i + 1} of ${slides.length}</p><h2 id="tour-title">${esc(sl.title)}</h2>${sl.html}`;
-    $('[data-body]', d).scrollTop = 0;
-    $$('.dots i', d).forEach((dot, k) => dot.classList.toggle('on', k === i));
-    $('[data-prev]', d).hidden = i === 0;
-    const next = $('[data-next]', d);
-    next.textContent = last() ? 'I’ll do it later' : 'Next';
-    next.className = last() ? 'btn btn-text' : 'btn btn-primary';
-    if (!canEdit()) $$('[data-act="upload"], [data-act="add"]', d).forEach((b) => b.remove());
-    (last() ? $('.tour-action', d) : next).focus();
+// ------------------------------------------------------------------ the tour
+// The platform's one tour (public/yondr-tour.js and yondr-tour.css: unchanged copies of overyondr-website-v1
+// scripts/shared, CI compares; handbook 13 "Tours"). Cards doesn't use the UI kit, but the tour files are
+// self-contained, so they are vendored byte for byte. Shown once on a person's first visit (not when the list is closed
+// to them), tracked by login (/api/tour); "See how it works" replays it. A new feature: a step with
+// since: TOUR_VERSION + 1, then bump TOUR_VERSION (people who saw the tour get a mini tour of the new steps, once).
+const TOUR_VERSION = 1;
+const TOUR_STEPS = [
+  { id: 'add', target: '[data-add]', title: 'Add your clients', body: 'Add one person at a time, or upload our address spreadsheet.', since: 1 },
+  { id: 'list', target: '[data-clients]', title: 'Your list', body: 'Only you and the card team see it. Fix anything marked Needs a look.', since: 1 },
+  { id: 'admin', target: '[data-admin]', roles: ['admin'], title: 'For the card team', body: 'Admin has everyone’s clients, the deadline and the export.', since: 1 },
+];
+let cardTour = null;
+function tourFor() {
+  if (!cardTour && window.YondrTour && state.me) {
+    cardTour = window.YondrTour.create({ id: 'cards', version: TOUR_VERSION, steps: TOUR_STEPS, user: state.me.email, roles: [state.me.isAdmin ? 'admin' : 'staff'], api: '/api/tour' });
   }
-  $('[data-prev]', d).onclick = () => { i--; show(); };
-  $('[data-next]', d).onclick = () => { if (last()) d.close(); else { i++; show(); } };
-  $('[data-skip]', d).onclick = () => d.close();
-  $('[data-body]', d).addEventListener('click', (e) => {
-    const a = e.target.closest('[data-act]');
-    if (!a) return;
-    if (a.dataset.act === 'download') { toast('Spreadsheet downloaded. Fill it in, then choose Upload a list.'); return; }
-    if (a.dataset.act === 'sheets') { toast('Your copy opens in Google Sheets. When it’s ready, download it as Excel and upload it here.', { ms: 8000 }); return; }
-    d.close();
-    if (a.dataset.act === 'upload') uploadFlow(); else addClient();
-  });
-  d.addEventListener('keydown', (e) => {
-    if (e.target.closest('input, select, textarea')) return;
-    if (e.key === 'ArrowRight' && !last()) { i++; show(); }
-    if (e.key === 'ArrowLeft' && i > 0) { i--; show(); }
-  });
-  d.showModal();
-  show();
+  return cardTour;
 }
+function tour() { const t = tourFor(); if (t) t.start(); }
 
 // ------------------------------------------------------------------ events
 function syncChips() { $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === state.filter))); }
