@@ -272,10 +272,11 @@ test('/admin/send: signed-in page with the Gmail CSP; signed-out goes to the sig
   const directives = (h) => Object.fromEntries(h.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
   const csp = res.headers.get('content-security-policy');
   const d = directives(csp);
-  assert.ok(d['connect-src'].includes('https://gmail.googleapis.com'), csp);
-  assert.ok(d['script-src'].includes('https://accounts.google.com/gsi/client'), csp);
+  const has = (list, source) => list.some((x) => x === source);
+  assert.ok(has(d['connect-src'], 'https://gmail.googleapis.com'), csp);
+  assert.ok(has(d['script-src'], 'https://accounts.google.com/gsi/client'), csp);
   const admin = directives((await call(as(ADMIN), '/admin')).headers.get('content-security-policy'));
-  assert.ok(!admin['connect-src'].includes('https://gmail.googleapis.com'), 'other pages keep the strict policy');
+  assert.ok(!has(admin['connect-src'], 'https://gmail.googleapis.com'), 'other pages keep the strict policy');
   assert.deepEqual(d, directives(withGmailCsp(Object.entries(admin).map(([k, v]) => [k, ...v].join(' ')).join('; '))));
   const out = { YONDR_AUTH_PUBLIC_JWK: JSON.stringify(JWK), ALLOWED_EMAIL_DOMAINS: 'overyondr.com', DB: fakeD1() };
   const r = await call(out, '/admin/send');
