@@ -268,11 +268,15 @@ test('/admin/send: signed-in page with the Gmail CSP; signed-out goes to the sig
   const res = await call(as(ADMIN), '/admin/send');
   assert.equal(res.status, 200);
   assert.match(await res.text(), /Send the card to a list/);
+  // The policy as directives → sources, compared as exact tokens.
+  const directives = (h) => Object.fromEntries(h.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
   const csp = res.headers.get('content-security-policy');
-  assert.ok(csp.includes('https://gmail.googleapis.com') && csp.includes('https://accounts.google.com/gsi/client'), csp);
-  assert.equal(csp, withGmailCsp(csp.replace(/ https:\/\/accounts\.google\.com\/gsi\/client| https:\/\/accounts\.google\.com\/gsi\/ https:\/\/gmail\.googleapis\.com| https:\/\/accounts\.google\.com\/gsi\/style|frame-src https:\/\/accounts\.google\.com\/gsi\/; /g, '')));
-  const admin = await call(as(ADMIN), '/admin');
-  assert.ok(!admin.headers.get('content-security-policy').includes('gmail.googleapis.com'), 'other pages keep the strict policy');
+  const d = directives(csp);
+  assert.ok(d['connect-src'].includes('https://gmail.googleapis.com'), csp);
+  assert.ok(d['script-src'].includes('https://accounts.google.com/gsi/client'), csp);
+  const admin = directives((await call(as(ADMIN), '/admin')).headers.get('content-security-policy'));
+  assert.ok(!admin['connect-src'].includes('https://gmail.googleapis.com'), 'other pages keep the strict policy');
+  assert.deepEqual(d, directives(withGmailCsp(Object.entries(admin).map(([k, v]) => [k, ...v].join(' ')).join('; '))));
   const out = { YONDR_AUTH_PUBLIC_JWK: JSON.stringify(JWK), ALLOWED_EMAIL_DOMAINS: 'overyondr.com', DB: fakeD1() };
   const r = await call(out, '/admin/send');
   assert.equal(r.status, 302);
