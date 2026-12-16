@@ -173,7 +173,40 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
     it is set, staff get *Open in Gmail* / *Copy addresses* + *Copy card* instead, and admins see a note in Settings. The OAuth client is a
     **Web application** client in the Google Cloud project `overyondrdev-sign-in` (internal app, so no Google
     verification), with Authorized JavaScript origins `https://cards.overyondrdev.com` and
-    `https://staging-cards.overyondrdev.com`, the Gmail API enabled, and `…/auth/gmail.compose` on the consent screen.
+    `https://staging-cards.overyondrdev.com`, the Gmail API enabled, and `…/auth/gmail.compose` and `…/auth/gmail.send`
+    on the consent screen. Step by step: [docs/GMAIL-SETUP.md](docs/GMAIL-SETUP.md).
+- **Send the card to a list** (`/admin/send`, admins only: Admin → *Send the card to a list*, or *Send from a mailbox*
+  on a filtered *All clients* view; owner's request, 16 Dec 2026: the marketing coordinator sends the card to a bulk
+  list from a general Yondr mailbox, without Claude). One screen, four numbered steps (`public/send.html`, `send.js`):
+  1. **Add your list**: a CSV / Excel file (drop or *Choose a file*), pasted cells or addresses, or *Use the card
+     list* (every client with an email, with the admin filters from the address). Columns are matched automatically
+     (email; first + last name or a full name; company; with or without a header row; `public/send-list.js`, reusing
+     `sheet.js` and `gmail.js`). Counts: **ready / not valid / duplicates / already sent / do not email**; each count
+     opens the list of who it is.
+  2. **Check the email**: subject, message and sign-off (default "Warm wishes, Everyone at Yondr"), beside the real
+     email (`buildEmail`) for each person in turn ("Dear <first name>,"), with *From* = the chosen Google account. List
+     emails end with a small line, *Don’t want holiday cards from Yondr? Reply and let us know.* (`OPT_OUT_LINE`). No
+     tracking, no pixels.
+  3. **Send a test to yourself**: required before the first real send, and again after any change to the email.
+  4. **Send**: *Send now* (default; a confirmation, then one message each through `users/me/messages/send`) or
+     *Create Gmail drafts instead*. About **one a second**, at most **500 per run** and **1,500 a day per mailbox**
+     (Workspace allows about 2,000), progress with time left, **Stop**, retries with backoff (2, 4, 8, 16 s) for rate
+     limits and server errors; an expired Google sign-in, a missing permission or Gmail's daily limit stops the run
+     cleanly (`public/send-run.js`). Summary: **sent / failed / skipped / not sent yet**.
+  - **Google**: the same Google Identity Services token client as drafts, asking for `gmail.send` + `gmail.compose`
+    with Google's **account chooser**, so the general mailbox is picked with *Use another account*. The token stays
+    in the page and goes only to Gmail.
+  - **What the server keeps** (`src/send.js`, tables `card_sends`, `do_not_email`): for each message Gmail accepted,
+    the address, time, list name, who ran it and the mailbox. Never a token or a message. Every run first asks which
+    addresses already have the card, so a stopped or repeated run (or another admin's) carries on with the rest.
+    Drafts aren't recorded, because nothing was sent.
+  - **Do-not-email list** (bottom of the page): paste addresses to add; *Remove* only sets `removed_at`.
+  - **Not set up** (no `GOOGLE_GMAIL_CLIENT_ID`): one line says IT needs to switch Gmail sending on, linking to
+    [docs/GMAIL-SETUP.md](docs/GMAIL-SETUP.md). Lists, counts and the preview still work. Retired card: sending is off.
+  - **Staging** never calls Google: *Choose the sending account* picks a fictional mailbox and each message goes to the
+    **Outbox** (`POST /api/admin/send/outbox`, staging only, 404 in production; shown at `/__staging/outbox`).
+  - API (admins only): `POST /api/admin/send/check`, `POST /api/admin/send/record`, `GET /api/admin/send/summary`,
+    `GET|POST|DELETE /api/admin/do-not-email`. The page has the Gmail CSP (`withGmailCsp`), like the closed page.
 - **The public card** is the only part of this Worker without sign-in (its HTML is sent with `no-transform`, so
   Cloudflare doesn't inject its analytics beacon, which the card's CSP would block): exactly `/holiday` and the files listed in
   `CARD_FILES` (`src/holiday.js`) under `/holiday/`, served from `card/` through the `ASSETS` binding
@@ -214,8 +247,9 @@ sets; `src/staging.js`):
   three seasons, so each can be tried and tested;
 - **reset**: `POST /__staging/reset` (CI key; `{"seed": true}` adds the sample clients) empties staging and recreates
   the test people. *Start again with the sample clients* does the same from the tools page.
-- The app sends no email at all, so staging has nothing to hold back (no Outbox). Address checks still use the free
-  Census / OpenStreetMap lookups.
+- **the Outbox** (`/__staging/outbox`): *Send the card to a list* never calls Google on staging; each message it would
+  have sent is kept in the staging-only table `staging_outbox` (emptied by every reset). Address checks still use the
+  free Census / OpenStreetMap lookups.
 
 Every change goes to staging first: deploy it there, run the end-to-end tests, try it, then merge
 (overyondr-website-v1 handbook, *How we work*).
@@ -233,7 +267,8 @@ The tests (`e2e/`): staff add, edit and remove (archive) a client while open, an
 with clipboard access, read-only list, the API refuses changes, admins keep access); Gmail (`07-gmail`: client picker,
 One / Many selector, *Edit message*, *Open in Gmail* link, *Create Gmail draft*, many drafts per person and BCC, the not-set-up fallback, an expired Google sign-in, admins' filtered
 list, 375px; Google's sign-in script and the Gmail API are **mocked** in the browser, never called; `SCREENSHOT_DIR=…`
-saves screenshots); retired (`/holiday` ended, admin
+saves screenshots); send to a list (`11-send-list`: upload → counts → preview → test required → simulated send →
+Stop → resume with nobody sent twice, do-not-email, staff refused, 375px); retired (`/holiday` ended, admin
 and exports work); the public card loads signed out with no errors; permissions (signed out, staff, admins vs owners,
 the live site refuses a test session); the layout check (below).
 
@@ -355,6 +390,8 @@ or its CI failed.
 | `e2e/` | End-to-end tests against staging (Playwright) |
 | `card/` | The digital card (static site, served at `/holiday`), the email GIF, poster and MP4 |
 | `public/closed.html`, `closed.js`, `holiday-email.js`, `closing.js` | The closed page, the email builder, Pacific-time helpers |
+| `public/send.html`, `send.js`, `send-list.js`, `send-run.js`, `src/send.js` | Send the card to a list (`/admin/send`): the page, list reading, the send runner and its caps, what the server records |
+| `docs/GMAIL-SETUP.md` | Click-by-click Google Cloud setup for Gmail sending (owner or IT) |
 | `public/gmail.js`, `public/gmail-auth.js` | Gmail: address parsing, compose link, MIME drafts, the draft runner; the browser-only Google token |
 | `public/` | Pages, scripts, styles, fonts, brand files and the address spreadsheet (bundled by `scripts/bundle.mjs`) |
 | `scripts/make-template.py` | Rebuilds `public/yondr-christmas-card-list.xlsx` (needs openpyxl) |

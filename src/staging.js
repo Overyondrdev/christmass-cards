@@ -12,7 +12,9 @@
 //     STAGING_OWNER_EMAILS) who wants to try the app as someone else.
 //   - POST /__staging/reset (CI key): empties the staging database and recreates the test people (and, with
 //     {"seed": true}, the fictional clients). POST /__staging/state switches open / closed / retired.
-//   - A "STAGING · test data" ribbon on every page. The app sends no email anywhere, so there is no Outbox.
+//   - A "STAGING · test data" ribbon on every page.
+//   - The Outbox (/__staging/outbox): "Send the card to a list" (/admin/send) never calls Google on staging; each message
+//     it would have sent is kept in staging_outbox instead (src/send.js), so the whole flow can be tried safely.
 import { TEST_EMAILS, TEST_PEOPLE, TEST_CLIENTS } from './test-people.js';
 import { loginUrl, readCookie, verifySession, yondrUser, SESSION_AUDIENCE, SESSION_ISSUER } from './yondr-session.js';
 import { ensureSchema } from './schema.js';
@@ -91,6 +93,9 @@ export async function stagingTables(env) {
   if (tablesReady) return;
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS staging_test_keys (hash TEXT PRIMARY KEY, label TEXT NOT NULL, created_by TEXT NOT NULL,
     created_at TEXT NOT NULL, last_used_at TEXT, revoked_at TEXT)`).run();
+  // The send simulator's Outbox (src/send.js): what "Send the card to a list" would have sent. Fictional people only.
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS staging_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL,
+    sent_by TEXT NOT NULL, account TEXT, to_email TEXT NOT NULL, subject TEXT, first_line TEXT)`).run();
   tablesReady = true;
 }
 
@@ -296,6 +301,14 @@ export async function stagingRoute(request, env, url, signedIn) {
 <li>Name: <strong>STAGING_TEST_SESSION_KEY</strong></li><li>Secret: paste the key above, then <strong>Add secret</strong>.</li></ol>
 <p>The end-to-end tests run against staging from then on. Revoke a key any time on the <a href="/__staging/">staging tools</a> page.</p>`);
   }
+  if (path === '/__staging/outbox' && method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT * FROM staging_outbox ORDER BY id DESC LIMIT 500').all();
+    return page('Outbox', `<h1>Outbox</h1>
+<p>What <a href="/admin/send">Send the card to a list</a> would have sent. On staging nothing leaves: no Google sign-in, no Gmail, no email.
+Emptied by every staging reset.</p>
+<p class="muted">${results.length} message${results.length === 1 ? '' : 's'} (newest first).</p>
+${results.map((r) => `<div class="card"><strong>${esc(r.to_email)}</strong> · ${esc(r.subject || '')}<br><span class="muted">${esc(r.first_line || '')} · from ${esc(r.account || '?')} · run by ${esc(r.sent_by)} · ${esc(r.created_at.replace('T', ' ').slice(0, 19))}</span></div>`).join('')}`);
+  }
   if (path === '/__staging' && method === 'GET') {
     const keys = owner ? (await env.DB.prepare('SELECT hash, label, created_at, last_used_at FROM staging_test_keys WHERE revoked_at IS NULL ORDER BY created_at DESC').all()).results : [];
     const acting = !!(await stagingTestUser(request, env));
@@ -303,6 +316,7 @@ export async function stagingRoute(request, env, url, signedIn) {
     return page('Staging tools', `<h1>Staging: Christmas Cards</h1>
 <p>This is the <strong>staging twin</strong> of the Christmas card list: the next version of the code, with fictional people and clients.
 Try changes here before they go live. Nothing you do here touches the live list or its real addresses.</p>
+<p><a href="/__staging/outbox">Outbox</a>: what “Send the card to a list” would have sent (nothing leaves staging).</p>
 <p class="muted">You are signed in as <strong>${esc(signedIn)}</strong>${acting ? ' (a staging test person)' : ''}. The list is <strong>${esc(state)}</strong>.</p>
 ${acting ? `<form method="post" action="/__staging/test-logout"><button type="submit" class="alt">Stop acting as ${esc(signedIn)}</button></form>` : ''}
 ${owner ? `<h2>Open, closed or retired</h2><p>Switch the whole staging list between its three seasons (the same settings an admin changes in Settings).</p>
