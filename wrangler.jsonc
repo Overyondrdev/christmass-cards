@@ -36,10 +36,9 @@
     // "Send the card to a list" from the signed-in address (docs/SEND-SETUP.md): the server sends through Resend, From
     // the signed-in person's own address on this domain (verified in Resend). Needs the secret RESEND_API_KEY too;
     // without it the page falls back to Gmail. SEND_FROM_NAME is the display name ("Yondr <address>").
-    // Off ("") until overyondr.com is verified in Resend and RESEND_API_KEY is a key for it (docs/SEND-SETUP.md); then
-    // "overyondr.com". The Worker already has an older RESEND_API_KEY, so setting this early would switch the page to
-    // server sending before Resend can send as overyondr.com.
-    "SEND_FROM_DOMAIN": "",
+    // overyondr.com is verified in Resend (17 Dec 2026, DNS at GoDaddy) and RESEND_API_KEY is a key for it
+    // (docs/SEND-SETUP.md). "" switches server sending off again (the page falls back to Gmail).
+    "SEND_FROM_DOMAIN": "overyondr.com",
     "SEND_FROM_NAME": "Yondr"
     // Secret RESEND_API_KEY: a Resend API key with sending access to overyondr.com (never in this file).
     // Secret (set in the dashboard or with `npx wrangler secret put GOOGLE_MAPS_API_KEY`):

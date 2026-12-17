@@ -1,5 +1,9 @@
 # Send the card from the general mailbox (no Google Cloud)
 
+**Status (17 Dec 2026): done.** overyondr.com is verified in Resend (records `resend._domainkey` TXT, `send` and `rsend`
+CNAMEs at GoDaddy; nothing else in the zone changed), the production key `yondr-christmas-cards-overyondr` (sending access,
+overyondr.com only) is the `RESEND_API_KEY` secret, and `SEND_FROM_DOMAIN` is `overyondr.com`.
+
 **Owner's decision, 17 Dec 2026:** the card team signs in to cards.overyondrdev.com with the general Yondr mailbox
 (a normal @overyondr.com Google Workspace account) and **Send the card to a list** sends every card **from that
 address**. Nobody changes anything in Google Cloud. The server sends each email through **Resend** (the platform's
