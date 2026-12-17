@@ -52,6 +52,17 @@ test('upload → counts → preview → test first → send → summary → stop
   await expect(page.locator('[data-list-name]')).toHaveValue('Holiday partners 2026');
   await expect(page.locator('[data-columns]')).toHaveText('Matched: Email · First name · Last name · School or company');
   await expect(page.locator('[data-org-note]')).toHaveText('1 person has no school or company: they’ll get the version without it.');
+  // Which column is which: matched from the headers, and changeable (here: no school column, then back)
+  const school = page.getByLabel(/^School or company/);
+  await expect(page.getByRole('group', { name: 'Which column is which?' })).toBeVisible();
+  await expect(page.getByLabel(/^Email/)).toHaveValue(/\d/);
+  await school.selectOption({ label: 'Not in my list' });
+  await expect(page.locator('[data-columns]')).toHaveText('Matched: Email · First name · Last name');
+  await expect(page.locator('[data-org-note]')).toContainText('6 people have no school or company');
+  await expect(page.locator('[data-list-name]')).toHaveValue('Holiday partners 2026');
+  const orgCol = await school.locator('option', { hasText: /column/ }).evaluateAll((os) => os.find((o) => /School District/.test(o.textContent))?.value);
+  await school.selectOption(orgCol);
+  await expect(page.locator('[data-org-note]')).toHaveText('1 person has no school or company: they’ll get the version without it.');
   await page.getByRole('button', { name: /not valid/ }).click();
   await expect(page.locator('[data-detail]')).toContainText('jordan@example');
   await shot(page, 'send-1-upload');

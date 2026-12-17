@@ -78,14 +78,17 @@ export function recipient({ email = '', name = '', first = '', company = '' } = 
  * by content (the column of addresses, then the first text columns as name and company). `invalid` holds what was in
  * the rows whose email isn't usable (shown to the person, so they can fix the file).
  */
-export function rowsToRecipients(rows) {
+export function rowsToRecipients(rows, chosen = null) {
   const out = { recipients: [], invalid: [], columns: [] };
   if (!rows || !rows.length) return out;
-  const header = isHeaderRow(rows[0]);
+  // A header row: called "Email", or a first row with no "@" anywhere above rows that have addresses ("Site, Contact, Addr").
+  const header = isHeaderRow(rows[0]) || (rows.length > 1 && !rows[0].some((c) => String(c ?? '').includes('@')) && rows.slice(1).some((r) => r.some(emailIn)));
   const body = header ? rows.slice(1) : rows;
-  let map = header ? mapColumns(rows[0]) : null;
-  if (!map || map.email === undefined) map = mapByContent(body);
-  if (!map) { out.invalid = body.map((r) => clip(r.join(' '), 200)).filter(Boolean); return out; }
+  let map = chosen ? cleanMap(chosen) : header ? mapColumns(rows[0]) : null;
+  if (!chosen && (!map || map.email === undefined)) map = mapByContent(body);
+  // Kept so the page can show "Which column is which?" and re-read the rows with the person's choices.
+  out.sheet = { rows, header, map: { ...(map || {}) } };
+  if (!map || map.email === undefined) { out.invalid = body.map((r) => clip(r.join(' '), 200)).filter(Boolean); return out; }
   out.columns = Object.keys(COLUMN_LABELS).filter((k) => map[k] !== undefined).map((k) => COLUMN_LABELS[k]);
   const cell = (r, k) => (map[k] === undefined ? '' : String(r[map[k]] ?? ''));
   for (const r of body) {
@@ -95,6 +98,29 @@ export function rowsToRecipients(rows) {
     else out.invalid.push(clip(cell(r, 'email') || r.join(' '), 200) || '(empty)');
   }
   return out;
+}
+
+/** A chosen map with only known fields and whole-number column indexes. */
+function cleanMap(m) {
+  const out = {};
+  for (const k of Object.keys(COLUMN_LABELS)) if (Number.isInteger(m[k]) && m[k] >= 0) out[k] = m[k];
+  return out;
+}
+
+const letter = (i) => (i >= 26 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
+/**
+ * The columns of a spreadsheet for the "Which column is which?" choice: { index, label, example }. The label is the
+ * header cell (or "Column B" without a header); the example is the first non-empty value under it.
+ */
+export function columnChoices(sheet) {
+  if (!sheet || !sheet.rows || !sheet.rows.length) return [];
+  const body = sheet.header ? sheet.rows.slice(1) : sheet.rows;
+  const width = Math.max(0, ...sheet.rows.map((r) => r.length));
+  return [...Array(width).keys()].map((i) => {
+    const head = sheet.header ? clip(sheet.rows[0][i], 40) : '';
+    const ex = body.map((r) => clip(r[i], 40)).find(Boolean) || '';
+    return { index: i, label: head ? `${head} (column ${letter(i)})` : `Column ${letter(i)}`, example: ex };
+  });
 }
 
 /**
