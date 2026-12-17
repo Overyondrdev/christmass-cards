@@ -4,7 +4,8 @@
 //   - rowsToRecipients: spreadsheet rows → recipients, columns matched automatically (header or by content)
 //   - prepareList: recipients → ready / duplicates / already sent / do-not-email, in that order of checks
 //   - clientsToRecipients: the card list's own clients (those with an email)
-// A recipient is { email, name, first, company }: email lower case, `first` for "Dear <first name>,".
+// A recipient is { email, name, first, company }: email lower case, `first` for "Dear <first name>,", `company` the
+// school or company (merge fields in merge.js).
 import { parseDelimited } from './sheet.js';
 import { isEmail, parseOne, parseRecipients, firstName } from './gmail.js';
 
@@ -13,10 +14,13 @@ const HEADERS = {
   first: ['first name', 'first', 'firstname', 'given name', 'forename'],
   last: ['last name', 'last', 'lastname', 'surname', 'family name'],
   name: ['name', 'full name', 'fullname', 'contact', 'contact name', 'client', 'client name', 'recipient', 'recipient name', 'display name', 'addressee'],
-  company: ['company', 'company name', 'organization', 'organisation', 'organization name', 'organisation name', 'org', 'account', 'account name', 'business', 'employer', 'firm'],
+  // "School or company" on the page: whatever the person belongs to (schools and districts are most of Yondr's clients).
+  company: ['company', 'company name', 'school', 'school name', 'district', 'school district', 'district name', 'institution', 'institution name',
+    'university', 'college', 'academy', 'campus', 'venue', 'venue name', 'organization', 'organisation', 'organization name', 'organisation name',
+    'org', 'account', 'account name', 'business', 'business name', 'employer', 'firm', 'agency', 'school or company', 'company or school'],
 };
 /** What each matched column is called on the page. */
-export const COLUMN_LABELS = { email: 'Email', first: 'First name', last: 'Last name', name: 'Name', company: 'Company' };
+export const COLUMN_LABELS = { email: 'Email', first: 'First name', last: 'Last name', name: 'Name', company: 'School or company' };
 const normH = (h) => String(h ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** Header cells → { email, first, last, name, company } column indexes (only those found). Exact names first, then "contains". */
@@ -28,7 +32,8 @@ export function mapColumns(headers) {
     const i = headers.findIndex((h, idx) => !used.has(idx) && HEADERS[k].includes(normH(h)));
     if (i >= 0) { map[k] = i; used.add(i); }
   }
-  for (const k of keys) {
+  // "Contains" pass: the school-or-company words before the name, so "Name of school" is the school, not a name.
+  for (const k of ['email', 'first', 'last', 'company', 'name']) {
     if (map[k] !== undefined) continue;
     const i = headers.findIndex((h, idx) => !used.has(idx) && HEADERS[k].some((s) => s.length > 3 && normH(h).includes(s)));
     if (i >= 0) { map[k] = i; used.add(i); }
@@ -149,3 +154,6 @@ export function listNameFrom(filename, date = new Date()) {
   const base = clip(String(filename || '').replace(/\.[a-z0-9]{2,5}$/i, ''), 80);
   return base || `Pasted list ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
 }
+
+/** How many of these recipients have no school or company (they get the version without it). */
+export const withoutOrg = (list) => (list || []).filter((r) => !String(r.company || '').trim()).length;

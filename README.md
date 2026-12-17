@@ -139,7 +139,7 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   - **Many clients**: a checklist of their clients **with an email** (*Select all*), *Paste addresses* (toggle), a
     count, and the primary **Create N drafts**; *More options* holds *One draft, everyone in BCC*. When drafts aren't
     set up: **Copy addresses** (for Bcc) + **Copy card**, with one short line.
-  The card link carries `?from=<name>`, shown on the card as "From <name> at Yondr". Details:
+  The card link carries `?from=<name>`, shown on the card as "From <name> at Yondr" (and `?to=<first name>`, "For <name>", from the list page). Details:
   - **Open in Gmail** (works without any setup): `mail.google.com/mail/?view=cm&fs=1&to=…&su=…&body=…`, a new message
     with the client's email, the subject and the message as **plain text** with the card link (Gmail links can't carry
     HTML, so no animated picture). Links over 7,000 characters are shortened in the message only; the card link and
@@ -184,7 +184,18 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
      `sheet.js` and `gmail.js`). Counts: **ready / not valid / duplicates / already sent / do not email**; each count
      opens the list of who it is.
   2. **Check the email**: subject, message and sign-off (default "Warm wishes, Everyone at Yondr"), beside the real
-     email (`buildEmail`) for each person in turn ("Dear <first name>,"), with *From* = the chosen Google account. List
+     email (`buildEmail`) for each person, with *From* = the chosen Google account. **Merge fields** (owner, 17 Dec
+     2026; `public/merge.js`): `{first name}`, `{full name}`, `{school or company}` in the subject, message and
+     sign-off, added with the *+ First name / + Full name / + School or company* buttons (no braces to type). The
+     default message says "…from all of us at Yondr to you and the team at {school or company}". School or company
+     comes from a column called school, school name, district, school district, institution, university, college,
+     academy, venue, company, organization, account… (`send-list.js`). Missing values read naturally, never a gap
+     or a "{…}": "the team at / everyone at {school or company}" → "your team", "at/from/with {…}" is dropped, else
+     "your team"; no first name → "Hello," and ", {first name}" is dropped. *Show* (a picker plus ‹ ›) flips through
+     the real rows; step 1 says how many people have no school or company. Values are plain text, escaped by
+     `buildEmail`; tokens inside a value are never expanded. The card link carries `?from=the%20team&to=<first name>`:
+     the card shows "For <first name> · From the team at Yondr" (`card/card.js`, text only, at most 40 / 60
+     characters). List
      emails end with a small line, *Don’t want holiday cards from Yondr? Reply and let us know.* (`OPT_OUT_LINE`). No
      tracking, no pixels.
   3. **Send a test to yourself**: required before the first real send, and again after any change to the email.
@@ -390,7 +401,7 @@ or its CI failed.
 | `e2e/` | End-to-end tests against staging (Playwright) |
 | `card/` | The digital card (static site, served at `/holiday`), the email GIF, poster and MP4 |
 | `public/closed.html`, `closed.js`, `holiday-email.js`, `closing.js` | The closed page, the email builder, Pacific-time helpers |
-| `public/send.html`, `send.js`, `send-list.js`, `send-run.js`, `src/send.js` | Send the card to a list (`/admin/send`): the page, list reading, the send runner and its caps, what the server records |
+| `public/send.html`, `send.js`, `send-list.js`, `merge.js`, `send-run.js`, `src/send.js` | Send the card to a list (`/admin/send`): the page, list reading, merge fields, the send runner and its caps, what the server records |
 | `docs/GMAIL-SETUP.md` | Click-by-click Google Cloud setup for Gmail sending (owner or IT) |
 | `public/gmail.js`, `public/gmail-auth.js` | Gmail: address parsing, compose link, MIME drafts, the draft runner; the browser-only Google token |
 | `public/` | Pages, scripts, styles, fonts, brand files and the address spreadsheet (bundled by `scripts/bundle.mjs`) |

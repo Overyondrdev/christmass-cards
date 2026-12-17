@@ -23,12 +23,19 @@ export function nameFromEmail(email) {
   return local.split(/[._-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 }
 
-/** The card link, optionally with "From <name> at Yondr" shown on the card (?from=, max 60 characters). */
-export function personalUrl(cardUrl, from) {
+/**
+ * The card link, optionally with "From <name> at Yondr" (?from=, max 60 characters) and "For <first name>" (?to=, max
+ * 40 characters) shown on the card. The card writes both as text only (card/card.js).
+ */
+export function personalUrl(cardUrl, from, to = '') {
   const base = safeUrl(cardUrl);
   if (!base) return '';
-  const f = clean(from, 200).replace(/\s+/g, ' ').trim().slice(0, 60);
-  return f ? `${base}?from=${encodeURIComponent(f)}` : base;
+  const one = (v, n) => clean(v, 200).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const q = new URLSearchParams();
+  if (one(from, 60)) q.set('from', one(from, 60));
+  if (one(to, 40)) q.set('to', one(to, 40));
+  const qs = q.toString().replace(/\+/g, '%20');
+  return qs ? `${base}?${qs}` : base;
 }
 
 const paras = (text) => clean(text, MAX.message).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
@@ -36,11 +43,13 @@ const P = 'margin:0 0 16px;';
 
 /**
  * { greeting, message, signoff, cardUrl, gifUrl } → { html, text, intro, outro }.
- * greeting: the recipient's first name ("Dear <name>,"), optional. footer: a small line under the sign-off (the list
+ * greeting: the recipient's first name ("Dear <name>,"), optional; hello: the greeting without a name (the list page
+ * uses "Hello"; staff emails have none). footer: a small line under the sign-off (the list
  * page uses OPT_OUT_LINE; staff's own emails have none). Every value is escaped.
  */
-export function buildEmail({ greeting = '', message = '', signoff = '', cardUrl = '', gifUrl = '', footer = '' } = {}) {
+export function buildEmail({ greeting = '', message = '', signoff = '', cardUrl = '', gifUrl = '', footer = '', hello = '' } = {}) {
   const name = clean(greeting, MAX.greeting).replace(/\s+/g, ' ').trim();
+  const hi = name ? `Dear ${name},` : clean(hello, 40).replace(/\s+/g, ' ').trim() ? `${clean(hello, 40).replace(/\s+/g, ' ').trim()},` : '';
   const body = paras(message);
   const sign = clean(signoff, MAX.signoff).split('\n').map((l) => l.trim()).filter(Boolean);
   const link = safeUrl(cardUrl);
@@ -48,7 +57,7 @@ export function buildEmail({ greeting = '', message = '', signoff = '', cardUrl 
   const foot = clean(footer, 200).replace(/\s+/g, ' ').trim();
   const html = [
     '<div style="max-width:600px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1e1e1e;">',
-    name ? `<p style="${P}">Dear ${esc(name)},</p>` : '',
+    hi ? `<p style="${P}">${esc(hi)}</p>` : '',
     ...body.map((p) => `<p style="${P}">${esc(p).replace(/\n/g, '<br>')}</p>`),
     link && gif ? `<p style="${P}"><a href="${esc(link)}" style="text-decoration:none;"><img src="${esc(gif)}" width="600" alt="Happy holidays from Yondr. Open your card." style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:8px;"></a></p>` : '',
     link ? `<p style="margin:0 0 24px;"><a href="${esc(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#1c300b;color:#f4f9d1;font-weight:bold;text-decoration:none;">Open your card</a></p>` : '',
@@ -57,7 +66,7 @@ export function buildEmail({ greeting = '', message = '', signoff = '', cardUrl 
     '</div>',
   ].filter(Boolean).join('');
   // intro (greeting + message) and outro (card link + sign-off): the Gmail compose link shortens only the intro.
-  const intro = [name ? `Dear ${name},` : '', ...body].filter(Boolean).join('\n\n');
+  const intro = [hi, ...body].filter(Boolean).join('\n\n');
   const outro = [link ? `Open your card: ${link}` : '', sign.join('\n'), foot ? `--\n${foot}` : ''].filter(Boolean).join('\n\n');
   const text = [intro, outro].filter(Boolean).join('\n\n');
   return { html, text, intro, outro };

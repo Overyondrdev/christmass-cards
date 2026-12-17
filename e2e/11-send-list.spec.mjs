@@ -13,8 +13,8 @@ const shot = async (page, name) => {
 };
 
 const PEOPLE = [['Avery', 'Example', 'Northwind', 'northwind'], ['Blake', 'Sample', 'Contoso', 'contoso'], ['Dana', 'Fictional', 'Tailspin', 'tailspin'],
-  ['Emery', 'Test', 'Wingtip', 'wingtip'], ['Finley', 'Demo', 'Adventure Works', 'adventure-works'], ['Gray', 'Placeholder', 'Proseware', 'proseware']];
-const CSV = ['First Name,Last Name,Company,Email',
+  ['Emery', 'Test', 'Wingtip', 'wingtip'], ['Finley', 'Demo', 'Adventure Works', 'adventure-works'], ['Gray', 'Placeholder', '', 'proseware']]; // Gray: no school
+const CSV = ['First Name,Last Name,School District,Email',
   ...PEOPLE.map(([f, l, c, d]) => `${f},${l},${c},${f.toLowerCase()}@${d}.example`),
   'Jordan,Typo,Example Co,jordan@example', // not valid
   'Avery,Example,Northwind,AVERY@northwind.example', // duplicate
@@ -50,19 +50,39 @@ test('upload → counts → preview → test first → send → summary → stop
   await expect(counts(page)).toContainText('1 duplicate');
   await expect(counts(page)).toContainText('1 do not email');
   await expect(page.locator('[data-list-name]')).toHaveValue('Holiday partners 2026');
-  await expect(page.locator('[data-columns]')).toHaveText('Matched: Email · First name · Last name · Company');
+  await expect(page.locator('[data-columns]')).toHaveText('Matched: Email · First name · Last name · School or company');
+  await expect(page.locator('[data-org-note]')).toHaveText('1 person has no school or company: they’ll get the version without it.');
   await page.getByRole('button', { name: /not valid/ }).click();
   await expect(page.locator('[data-detail]')).toContainText('jordan@example');
   await shot(page, 'send-1-upload');
 
-  // 2 Email: the real email, personalised; the opt-out line; subject editable
+  // 2 Email: the real email, personalised with the first name and the school or company from each row
   const preview = page.locator('[data-preview]');
   await expect(preview).toContainText('Dear Avery,');
+  await expect(preview).toContainText('from all of us at Yondr to you and the team at Northwind.');
   await expect(preview).toContainText('Don’t want holiday cards from Yondr? Reply and let us know.');
+  await expect(preview.locator('a', { hasText: 'Open your card' })).toHaveAttribute('href', /\?from=the%20team&to=Avery$/);
   await page.getByRole('button', { name: 'Next person' }).click();
   await expect(preview).toContainText('Dear Blake,');
-  await page.getByLabel('Subject', { exact: true }).fill('Season’s greetings from Yondr');
-  await expect(page.locator('[data-subject-preview]')).toHaveText('Season’s greetings from Yondr');
+  await expect(preview).toContainText('the team at Contoso.');
+  // Show: flip to the person without a school: a natural sentence, never a gap or a "{…}"
+  const show = page.getByLabel('Show', { exact: true });
+  await show.selectOption({ label: 'Gray Placeholder · no school or company' });
+  await expect(preview).toContainText('Dear Gray,');
+  await expect(preview).toContainText('from all of us at Yondr to you and your team. Open it');
+  await expect(preview).not.toContainText('{');
+  await expect(page.locator('[data-to-line]')).toContainText('no school or company');
+  await shot(page, 'send-2b-no-school');
+  // Insert buttons: no braces to type
+  const subject = page.getByLabel('Subject', { exact: true });
+  await subject.fill('Season’s greetings, ');
+  await subject.press('End');
+  await page.getByRole('button', { name: 'First name', exact: true }).click();
+  await expect(subject).toHaveValue('Season’s greetings, {first name}');
+  await expect(page.locator('[data-subject-preview]')).toHaveText('Season’s greetings, Gray');
+  await show.selectOption({ label: 'Avery Example · Northwind' });
+  await expect(page.locator('[data-subject-preview]')).toHaveText('Season’s greetings, Avery');
+  await shot(page, 'send-2a-school');
 
   // Send is locked until the account is chosen and a test was sent
   const go = page.locator('[data-go]');
@@ -78,9 +98,9 @@ test('upload → counts → preview → test first → send → summary → stop
   await page.getByRole('button', { name: 'Send me a test' }).click();
   await expect(page.locator('[data-test-status]')).toContainText(`Test sent to ${P.admin}`);
   let box = await outbox(page);
-  expect(box.map((m) => [m.to_email, m.subject])).toEqual([[P.admin, 'Season’s greetings from Yondr']]);
+  expect(box.map((m) => [m.to_email, m.subject])).toEqual([[P.admin, 'Season’s greetings, Avery']]);
   // An edit after the test asks for another test
-  await page.getByLabel('Message', { exact: true }).fill('Wishing you a restful holiday season.');
+  await page.getByLabel('Message', { exact: true }).fill('Wishing everyone at {school or company} a restful holiday season.');
   await expect(go).toBeDisabled();
   await expect(page.locator('[data-test-status]')).toContainText('You changed the email since the test.');
   await page.getByRole('button', { name: 'Send me a test' }).click();
@@ -115,7 +135,12 @@ test('upload → counts → preview → test first → send → summary → stop
   box = await outbox(page);
   const real = box.filter((m) => m.to_email !== P.admin).map((m) => m.to_email).sort();
   expect(real).toEqual(PEOPLE.map(([f, , , d]) => `${f.toLowerCase()}@${d}.example`).sort()); // each once; nobody on do-not-email
-  expect(box.find((m) => m.to_email === 'avery@northwind.example').first_line).toBe('Dear Avery,');
+  const avery = box.find((m) => m.to_email === 'avery@northwind.example');
+  expect(avery.subject).toBe('Season’s greetings, Avery');
+  expect(avery.first_line).toBe('Dear Avery, Wishing everyone at Northwind a restful holiday season.');
+  const gray = box.find((m) => m.to_email === 'gray@proseware.example');
+  expect(gray.subject).toBe('Season’s greetings, Gray');
+  expect(gray.first_line).toBe('Dear Gray, Wishing your team a restful holiday season.');
 
   // A new page (e.g. another day) also knows who already has the card
   await page.reload();

@@ -6,7 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseList, rowsToRecipients, prepareList, clientsToRecipients, mapColumns, listNameFrom, listEmails } from '../public/send-list.js';
 import { planRun, runSends, gmailTransport, eta, contentKey, RUN_CAP, DAILY_CAP, SEND_GAP_MS, BACKOFF_MS, LIST_SCOPES } from '../public/send-run.js';
-import { buildEmail, OPT_OUT_LINE } from '../public/holiday-email.js';
+import { buildEmail, OPT_OUT_LINE, personalUrl } from '../public/holiday-email.js';
+import { merge, usesOrg, insertAt, listMessage, ORG_FALLBACK } from '../public/merge.js';
+import { withoutOrg } from '../public/send-list.js';
 import { fromBase64url, GMAIL_API } from '../public/gmail.js';
 import { withGmailCsp } from '../src/index.js';
 import { fakeD1, call, JWK } from './helpers.mjs';
@@ -14,7 +16,7 @@ import { fakeD1, call, JWK } from './helpers.mjs';
 // ------------------------------------------------------------------ reading the list
 test('CSV with a header: email, first and last name, company matched; names and "Dear <first>" filled in', () => {
   const r = parseList('First Name,Last Name,Company,E-mail Address\nAvery,Example,Northwind,AVERY@northwind.example\nBlake,Sample,Contoso,blake@contoso.example\n');
-  assert.deepEqual(r.columns, ['Email', 'First name', 'Last name', 'Company']);
+  assert.deepEqual(r.columns, ['Email', 'First name', 'Last name', 'School or company']);
   assert.deepEqual(r.recipients, [
     { email: 'avery@northwind.example', name: 'Avery Example', first: 'Avery', company: 'Northwind' },
     { email: 'blake@contoso.example', name: 'Blake Sample', first: 'Blake', company: 'Contoso' },
@@ -288,4 +290,64 @@ test('a CSV without a header keeps the names next to the addresses', () => {
   const r = parseList('Jane Doe,jane@example.com\nBob Roe,bob@example.com');
   assert.deepEqual(r.recipients.map((x) => [x.email, x.first]), [['jane@example.com', 'Jane'], ['bob@example.com', 'Bob']]);
   assert.deepEqual(parseList('one@example.com\ntwo@example.com').recipients.map((x) => x.email), ['one@example.com', 'two@example.com']);
+});
+
+// ------------------------------------------------------------------ school or company, merge fields
+test('school, district, university, venue… columns are the "School or company"', () => {
+  for (const h of ['School', 'School name', 'District', 'School District', 'Institution', 'University', 'College', 'Venue', 'Organisation', 'Account', 'Academy', 'Name of school'])
+    assert.equal(mapColumns(['Full name', 'Email', h]).company, 2, h);
+  assert.deepEqual(mapColumns(['Name of school', 'Contact name', 'Email']), { email: 2, name: 1, company: 0 });
+  const r = parseList('Name,School District,Email\nMaria Lopez,Springfield Unified,maria@example.com');
+  assert.deepEqual(r.columns, ['Email', 'Name', 'School or company']);
+  assert.equal(r.recipients[0].company, 'Springfield Unified');
+});
+
+const AVERY = { email: 'avery@example.com', name: 'Avery Example', first: 'Avery', company: 'Northwind Schools' };
+const NOBODY = { email: 'x@example.com', name: '', first: '', company: '' };
+
+test('merge fields: first name, full name, school or company', () => {
+  assert.equal(merge('Happy holidays, {first name}, from Yondr to {school or company}!', AVERY), 'Happy holidays, Avery, from Yondr to Northwind Schools!');
+  assert.equal(merge('{full name} · { School or Company }', AVERY), 'Avery Example · Northwind Schools');
+  assert.equal(merge(listMessage(), AVERY).split('.')[0], 'As the year comes to a close, we wanted to send you something a little different: a digital holiday card from all of us at Yondr to you and the team at Northwind Schools');
+  assert.ok(usesOrg('', listMessage()));
+  assert.ok(!usesOrg('Hello {first name}'));
+});
+
+test('fallbacks read naturally: never a blank or a "{…}"', () => {
+  const noOrg = { ...AVERY, company: '' };
+  assert.match(merge(listMessage(), noOrg), /from all of us at Yondr to you and your team\. Open it/);
+  assert.equal(merge('Greetings to everyone at {school or company}.', noOrg), 'Greetings to your team.');
+  assert.equal(merge('Our friends at {school or company} made our year.', noOrg), 'Our friends made our year.');
+  assert.equal(merge('Thank you, {school or company}!', noOrg), `Thank you, ${ORG_FALLBACK}!`);
+  assert.equal(merge('Dear {first name},', NOBODY), 'Hello,');
+  assert.equal(merge('Happy holidays, {first name}!', NOBODY), 'Happy holidays!');
+  assert.equal(merge('{first name}, thank you.\nHi {first name}!', NOBODY), 'Thank you.\nHi!');
+  assert.equal(merge('Season’s greetings, {full name}', NOBODY), 'Season’s greetings');
+  assert.equal(merge('For {full name}', { first: 'Ana' }), 'For Ana', 'full name falls back to the first name');
+  for (const r of [AVERY, noOrg, NOBODY]) assert.ok(!/[{}]/.test(merge(listMessage() + ' {first name} {full name} {school or company}', r)));
+  assert.equal(withoutOrg([AVERY, noOrg, NOBODY]), 2);
+});
+
+test('list values can’t inject HTML or merge fields', () => {
+  const evil = { email: 'e@example.com', name: 'Eve <script>alert(1)</script>', first: '<img src=x onerror=alert(1)>', company: '{first name} & "Co" <b>' };
+  const text = merge('Dear {first name} at {school or company}', evil);
+  assert.ok(!text.includes('{first name}') || text.indexOf('{') === -1, 'a value is never expanded again');
+  assert.ok(!/[{}]/.test(text));
+  const e = buildEmail({ greeting: evil.first, hello: 'Hello', message: merge(listMessage(), evil), signoff: merge('From {full name}', evil), cardUrl: personalUrl('https://cards.overyondrdev.com/holiday', 'the team', evil.first) });
+  assert.ok(!/<script|<img src=x|<b>/i.test(e.html), e.html);
+  assert.ok(e.html.includes('&lt;script&gt;') && e.html.includes('&amp; &quot;Co&quot; &lt;b&gt;'));
+  assert.ok(buildEmail({ greeting: '', hello: 'Hello', message: 'Hi' }).html.includes('>Hello,</p>'));
+});
+
+test('the card link says "For <first name>" (?to=, length-limited, no markup) next to ?from=', () => {
+  assert.equal(personalUrl('https://cards.overyondrdev.com/holiday', 'the team', 'Avery'), 'https://cards.overyondrdev.com/holiday?from=the%20team&to=Avery');
+  assert.equal(personalUrl('https://cards.overyondrdev.com/holiday', '', ''), 'https://cards.overyondrdev.com/holiday');
+  const u = new URL(personalUrl('https://cards.overyondrdev.com/holiday', 'the team', '<b>' + 'x'.repeat(80)));
+  assert.equal(u.searchParams.get('to'), 'b' + 'x'.repeat(39));
+});
+
+test('insert buttons put the field at the cursor with spaces around it', () => {
+  assert.deepEqual(insertAt('Hello', 5, 5, '{first name}'), { value: 'Hello {first name}', caret: 18 });
+  assert.deepEqual(insertAt('Dear ,', 5, 5, '{first name}'), { value: 'Dear {first name},', caret: 17 });
+  assert.equal(insertAt('to the team', 3, 11, '{school or company}').value, 'to {school or company}');
 });

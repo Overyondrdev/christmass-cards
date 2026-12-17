@@ -756,3 +756,14 @@ button.sl-count[aria-expanded="true"] { border-color: var(--forest); box-shadow:
   .sl-drop { padding: 20px 12px; }
   .sl-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+/* Merge fields (merge.js): the insert buttons above the fields, and the "Show" person picker in the preview. */
+.sl-inserts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 14px; color: var(--moss); }
+.sl-inserts .chip { min-height: 32px; padding: 5px 12px; font-size: 13.5px; cursor: pointer; }
+.sl-inserts .chip:hover { border-color: var(--forest); background: var(--mist); }
+.sl-inserts .chip:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; }
+.sl-show { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-width: 0; font-size: 14px; color: var(--moss); }
+.sl-show select { flex: 1 1 0; width: 100%; max-width: 100%; min-width: 0; min-height: 36px; border: 1.5px solid var(--line-2); border-radius: 10px; background: var(--card); padding: 4px 8px; color: var(--ob); }
+.sl-show select:focus { outline: 0; border-color: var(--forest); box-shadow: 0 0 0 3px rgb(218 255 107 / .7); }
+.sl-to { flex-basis: 100%; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.sl-to i { color: var(--warn); font-style: normal; font-weight: 600; }
+@media (max-width: 520px) { .sl-show select { font-size: 16px; } }

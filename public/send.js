@@ -9,11 +9,12 @@
 // email + time + list name for each message sent, so a stopped or repeated run skips people who already have the card
 // (src/send.js). Staging never calls Google: messages go to the Outbox (/__staging/outbox).
 import { api, esc, $, $$, toast, confirmBox, tryAgainHtml } from './shared.js';
-import { buildEmail, defaultMessage, SUBJECT, MAX, OPT_OUT_LINE } from './holiday-email.js';
+import { buildEmail, personalUrl, SUBJECT, MAX, OPT_OUT_LINE } from './holiday-email.js';
+import { merge, usesOrg, insertAt, listMessage, INSERTS } from './merge.js';
 import { buildMime, gmailAccount, draftLink } from './gmail.js';
 import { loadGoogle, gmailToken } from './gmail-auth.js';
 import { readFile } from './sheet.js';
-import { parseList, rowsToRecipients, clientsToRecipients, prepareList, listEmails, listNameFrom } from './send-list.js';
+import { parseList, rowsToRecipients, clientsToRecipients, prepareList, listEmails, listNameFrom, withoutOrg } from './send-list.js';
 import { LIST_SCOPES, SEND_GAP_MS, planRun, eta, contentKey, runSends, gmailTransport } from './send-run.js';
 import { applyFilters, filtersFromQuery, filtersToQuery } from './admin-filters.js';
 
@@ -21,6 +22,8 @@ export const SETUP_DOC = 'https://github.com/Overyondrdev/christmass-cards/blob/
 /** The mailbox the staging simulator pretends to send from (fictional; staging sends nothing). */
 const SIM_ACCOUNT = 'card-sender.staging@overyondr.com';
 const DEFAULT_SIGNOFF = 'Warm wishes,\nEveryone at Yondr';
+/** The card says "For <first name> · From the team at Yondr" (card/card.js reads ?to= and ?from=). */
+const CARD_FROM = 'the team';
 
 const root = $('[data-root]');
 const state = {
@@ -32,13 +35,18 @@ const n = (k, one, many) => `${Number(k).toLocaleString('en-US')} ${k === 1 ? on
 const fields = () => ({ subject: $('[data-subject]').value.trim() || SUBJECT, message: $('[data-message]').value, signoff: $('[data-signoff]').value });
 const canSend = () => state.sim || !!state.gmail;
 
+// One person's email: the merge fields filled in from their row (merge.js), "Dear <first name>," or "Hello,", and the
+// card link with "For <first name>". Every value is escaped by buildEmail.
+const subjectFor = (r) => merge(fields().subject, r || {}).slice(0, MAX.subject) || SUBJECT;
 function email(r) {
   const f = fields();
-  return buildEmail({ greeting: r ? r.first : '', message: f.message, signoff: f.signoff, cardUrl: state.me.card.url, gifUrl: state.me.card.gif, footer: OPT_OUT_LINE });
+  const p = r || {};
+  return buildEmail({ greeting: p.first || '', hello: 'Hello', message: merge(f.message, p), signoff: merge(f.signoff, p),
+    cardUrl: personalUrl(state.me.card.url, CARD_FROM, p.first || ''), gifUrl: state.me.card.gif, footer: OPT_OUT_LINE });
 }
 function mime(r, to = r) {
   const e = email(r);
-  return buildMime({ to: [{ email: to.email, name: to.name || '' }], subject: fields().subject, text: e.text, html: e.html });
+  return buildMime({ to: [{ email: to.email, name: to.name || '' }], subject: subjectFor(r), text: e.text, html: e.html });
 }
 
 // ------------------------------------------------------------------ shell
@@ -77,12 +85,17 @@ function shell() {
           <p class="hint" data-columns></p>
         </div>
         <ul class="sl-counts" data-counts aria-label="Your list"></ul>
+        <p class="hint" data-org-note></p>
         <div class="sl-detail" data-detail hidden></div>
       </div>`)}
 
     ${STEP(2, 'email', 'Check the email', `
       <div class="sl-email">
         <div class="sl-fields">
+          <div class="sl-inserts" role="group" aria-label="Add a detail from the list">
+            <span>Add from the list:</span>
+            ${INSERTS.map(([label, token]) => `<button type="button" class="chip" data-insert="${esc(token)}"><span aria-hidden="true">+</span> ${esc(label)}</button>`).join('')}
+          </div>
           <label class="field"><span>Subject</span><input type="text" data-subject maxlength="${MAX.subject}" /></label>
           <label class="field"><span>Message</span><textarea data-message rows="8" maxlength="${MAX.message}"></textarea></label>
           <label class="field"><span>Sign-off</span><textarea data-signoff rows="2" maxlength="${MAX.signoff}"></textarea></label>
@@ -202,19 +215,58 @@ function previewPerson() {
   state.previewAt = (state.previewAt + list.length) % list.length;
   return { r: list[state.previewAt], i: state.previewAt, total: list.length };
 }
+const SHOW_MAX = 1000; // people in the "Show" list (the arrows reach everyone)
+const personLabel = (r) => `${r.name || r.email}${r.company ? ' · ' + r.company : ' · no school or company'}`;
 function renderEmail() {
   const pp = previewPerson();
-  const sample = pp ? pp.r : { email: 'maria@example.com', name: 'Maria Example', first: 'Maria' };
+  const sample = pp ? pp.r : { email: 'maria@example.com', name: 'Maria Example', first: 'Maria', company: 'Example School District' };
   $('[data-preview]').innerHTML = email(sample).html; // escaped values only (holiday-email.js)
-  $('[data-subject-preview]').textContent = fields().subject;
-  $('[data-for]').innerHTML = pp
-    ? `<span>To <b>${esc(pp.r.name || pp.r.email)}</b>${pp.r.name ? ` <span class="muted">${esc(pp.r.email)}</span>` : ''}</span>
-       <span class="sl-pager"><button type="button" class="icon-btn" data-prev aria-label="Previous person">‹</button><span>${pp.i + 1} of ${pp.total.toLocaleString('en-US')}</span><button type="button" class="icon-btn" data-next aria-label="Next person">›</button></span>`
-    : '<span class="muted">Example. Add a list to see each person’s email.</span>';
+  $('[data-subject-preview]').textContent = subjectFor(sample);
+  const box = $('[data-for]');
+  if (!pp) { box.innerHTML = '<span class="muted">Example. Add a list to see each person’s email.</span>'; box.dataset.list = ''; }
+  else {
+    const list = state.prep.ready;
+    const sig = list.length + '|' + list[0].email + '|' + list[list.length - 1].email;
+    if (box.dataset.list !== sig) {
+      // The person list is rebuilt only when the list changes, so focus stays on the select while flipping.
+      box.dataset.list = sig;
+      box.innerHTML = `<div class="sl-show"><label for="sl-show">Show</label><select id="sl-show" data-show>${list.slice(0, SHOW_MAX).map((r, i) => `<option value="${i}">${esc(personLabel(r))}</option>`).join('')}</select></div>
+        <span class="sl-pager"><button type="button" class="icon-btn" data-prev aria-label="Previous person">‹</button><span data-pos></span><button type="button" class="icon-btn" data-next aria-label="Next person">›</button></span>
+        <p class="sl-to" data-to-line></p>`;
+    }
+    const sel = $('[data-show]', box);
+    if (pp.i < SHOW_MAX) sel.value = String(pp.i);
+    $('[data-pos]', box).textContent = `${pp.i + 1} of ${pp.total.toLocaleString('en-US')}`;
+    $('[data-to-line]', box).innerHTML = `To <b>${esc(pp.r.name || pp.r.email)}</b>${pp.r.name ? ` <span class="muted">${esc(pp.r.email)}</span>` : ''}${pp.r.company ? ` · ${esc(pp.r.company)}` : ' · <i>no school or company</i>'}`;
+  }
+  renderOrgNote();
   const from = $('[data-from]');
   if (state.account) from.innerHTML = `<span>From <b data-account>${esc(state.account)}</b></span> <button class="linkbtn" type="button" data-choose ${state.running ? 'disabled' : ''}>Change</button>`;
   else if (canSend()) from.innerHTML = `<button class="btn btn-lichen" type="button" data-choose>Choose the sending account</button><small>Pick the Yondr mailbox. Not listed? Choose “Use another account”.</small>`;
   else from.innerHTML = '<span class="muted">From: Gmail sending isn’t switched on yet.</span>';
+}
+
+// "12 have no school or company: they'll get the version without it." (only when the email uses that field)
+function renderOrgNote() {
+  const note = $('[data-org-note]');
+  if (!note) return;
+  const f = fields();
+  const k = state.prep && usesOrg(f.subject, f.message, f.signoff) ? withoutOrg(state.prep.ready) : 0;
+  note.textContent = k ? `${n(k, 'person has', 'people have')} no school or company: they’ll get the version without it.` : '';
+}
+
+// Insert a merge field where the cursor was in the last field used (the message when none was used yet).
+let lastField = null;
+function insertField(token) {
+  const el = lastField || $('[data-message]');
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  const { value, caret } = insertAt(el.value, start, end, token);
+  if (el.maxLength > 0 && value.length > el.maxLength) return toast('That field is full.', { bad: true });
+  el.value = value;
+  el.focus();
+  el.setSelectionRange(caret, caret);
+  renderEmail(); renderSend();
 }
 
 // ------------------------------------------------------------------ Google account (production) / simulator (staging)
@@ -248,7 +300,7 @@ async function transport(kind) {
   if (state.sim) {
     return (job) => fetch('/api/admin/send/outbox', {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ to: job.to, subject: (kind === 'draft' ? 'Draft: ' : '') + fields().subject, firstLine: job.first ? `Dear ${job.first},` : '(no greeting)', account: state.account }),
+      body: JSON.stringify({ to: job.to, subject: (kind === 'draft' ? 'Draft: ' : '') + subjectFor(job.person), firstLine: email(job.person).text.split('\n\n').slice(0, 2).join(' ').slice(0, 200), account: state.account }),
     });
   }
   const token = await state.gmail.get();
@@ -279,7 +331,7 @@ function sendTest() {
     const pp = previewPerson();
     const r = pp ? pp.r : { email: me, name: '', first: '' };
     const key = contentKey(fields());
-    const res = await runSends({ jobs: [{ key: 'test', to: me, first: r.first, raw: () => mime(r, { email: me, name: '' }) }], send, gapMs: 0 });
+    const res = await runSends({ jobs: [{ key: 'test', to: me, person: r, raw: () => mime(r, { email: me, name: '' }) }], send, gapMs: 0 });
     const problem = authProblem(res.stopped);
     if (problem || res.failed.length) { status.textContent = problem || `Gmail couldn’t send it: ${res.failed[0].error}`; status.className = 'sl-status bad'; return; }
     state.test = { key, to: me, html: `Test sent to <b>${esc(me)}</b>. Check it looks right, then send.` };
@@ -345,7 +397,7 @@ async function sendAll() {
   const plan = currentPlan();
   const p = state.prep;
   const listName = $('[data-list-name]').value.trim() || state.listName;
-  const jobs = plan.now.map((r) => ({ key: r.email, to: r.email, first: r.first, raw: () => mime(r) }));
+  const jobs = plan.now.map((r) => ({ key: r.email, to: r.email, person: r, raw: () => mime(r) }));
   const go = $('[data-go]'); const stopBtn = $('[data-stop]'); const bar = $('[data-bar]'); const text = $('[data-progress-text]');
   go.disabled = true; stopBtn.hidden = false;
   $('[data-progress]').hidden = false; bar.max = jobs.length || 1; bar.value = 0;
@@ -424,7 +476,7 @@ function renderAll() { renderList(); renderEmail(); renderSend(); }
 
 function wire() {
   $('[data-subject]').value = SUBJECT;
-  $('[data-message]').value = defaultMessage();
+  $('[data-message]').value = listMessage();
   $('[data-signoff]').value = DEFAULT_SIGNOFF;
   const fileInput = $('[data-file]');
   fileInput.onchange = () => { useFile(fileInput.files[0]); fileInput.value = ''; };
@@ -446,8 +498,12 @@ function wire() {
   });
   $('[data-use-clients]').onclick = useClients;
   $('[data-list-name]').addEventListener('input', (e) => { state.listName = e.target.value; });
-  for (const sel of ['[data-subject]', '[data-message]', '[data-signoff]']) $(sel).addEventListener('input', () => { renderEmail(); renderSend(); });
-  $('[data-reset]').onclick = () => { $('[data-subject]').value = SUBJECT; $('[data-message]').value = defaultMessage(); $('[data-signoff]').value = DEFAULT_SIGNOFF; renderEmail(); renderSend(); };
+  for (const sel of ['[data-subject]', '[data-message]', '[data-signoff]']) {
+    $(sel).addEventListener('input', () => { renderEmail(); renderSend(); });
+    $(sel).addEventListener('focus', (e) => { lastField = e.target; });
+  }
+  root.addEventListener('change', (e) => { if (e.target.matches('[data-show]')) { state.previewAt = Number(e.target.value) || 0; renderEmail(); } });
+  $('[data-reset]').onclick = () => { $('[data-subject]').value = SUBJECT; $('[data-message]').value = listMessage(); $('[data-signoff]').value = DEFAULT_SIGNOFF; renderEmail(); renderSend(); };
   $$('input[name="sl-mode"]').forEach((r) => r.addEventListener('change', renderSend));
   $('[data-test]').onclick = sendTest;
   $('[data-go]').onclick = sendAll;
@@ -456,7 +512,8 @@ function wire() {
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.matches('[data-choose]')) chooseAccount();
+    if (b.dataset.insert) insertField(b.dataset.insert);
+    else if (b.matches('[data-choose]')) chooseAccount();
     else if (b.matches('[data-prev]')) { state.previewAt -= 1; renderEmail(); }
     else if (b.matches('[data-next]')) { state.previewAt += 1; renderEmail(); }
     else if (b.dataset.count) { state.open = state.open === b.dataset.count ? '' : b.dataset.count; renderList(); }
