@@ -2,6 +2,8 @@
 // (auth.overyondrdev.com, checked in src/auth.js); Cloudflare Access is Bypass for this host.
 //   /        the staff page: add clients one by one or upload a list, see and edit your own
 //   /admin   the card team's view: everyone's clients, who added them, export, settings
+//   /admin/send  "Send the card to a list" (admins; the page checks, the API enforces): upload a list, preview, test,
+//            send from a Gmail mailbox with the admin's own Google token in the browser (public/send.js, src/send.js)
 //   /auth    sends signed-out people to the Yondr sign-in, then back to the page they wanted
 //   /signin  old sign-in link, kept as a redirect to /auth for bookmarks
 //   /api/*   JSON API (src/api.js); 401 when signed out
@@ -28,8 +30,8 @@ import { isStaging, stagingRoute, withRibbon } from './staging.js';
 import { OPS_HEALTH_PATH, opsHealth } from './ops-health.js';
 import { serveFont } from './yondr-fonts.js';
 
-const PAGES = { '/': '/index.html', '/list': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html', '/closed-preview': '/closed.html' };
-const PROTECTED = new Set(['/', '/list', '/admin', '/admin/', '/index.html', '/admin.html', '/closed-preview', '/closed.html', '/yondr-type.css']);
+const PAGES = { '/': '/index.html', '/list': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html', '/closed-preview': '/closed.html', '/admin/send': '/send.html' };
+const PROTECTED = new Set(['/', '/list', '/admin', '/admin/', '/index.html', '/admin.html', '/closed-preview', '/closed.html', '/admin/send', '/send.html', '/yondr-type.css']);
 // The licensed brand fonts (205TF): signed in only, from R2 (handbook 13 "Brand type"); the OFL fonts in public/fonts are not.
 const LICENSED_FONT = /^\/fonts\/205tf-/;
 const bytes = new Map();
@@ -59,7 +61,7 @@ const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://feedback.overyondrdev.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://auth.overyondrdev.com https://feedback.overyondrdev.com; connect-src 'self' https://auth.overyondrdev.com https://feedback.overyondrdev.com; font-src 'self' https://feedback.overyondrdev.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
-// The closed page (send the digital card) only: Google Identity Services for the Gmail-drafts token
+// The closed page (send the digital card) and the list page (/admin/send) only: Google Identity Services for the Gmail-drafts token
 // (accounts.google.com/gsi: script, its popup/iframe, its styles) and the Gmail API (gmail.googleapis.com), which
 // the browser calls directly with the person's own short-lived token. Every other page keeps the policy above.
 export function withGmailCsp(csp) {
@@ -69,7 +71,7 @@ export function withGmailCsp(csp) {
     .replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style")
     .replace("frame-ancestors 'none'", "frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'");
 }
-const GMAIL_PAGES = new Set(['/closed.html']);
+const GMAIL_PAGES = new Set(['/closed.html', '/send.html']);
 
 let headersFor = SECURITY;
 function withHeaders(res, gmail = false) {
@@ -79,8 +81,8 @@ function withHeaders(res, gmail = false) {
   return out;
 }
 
-// Only same-site page paths (e.g. "/admin") are accepted as a return destination.
-const safeNext = (next) => (next && /^\/[a-z]*$/.test(next) ? next : '/');
+// Only same-site page paths (e.g. "/admin", "/admin/send") are accepted as a return destination.
+const safeNext = (next) => (next && /^\/[a-z]*(?:\/[a-z]+)?$/.test(next) ? next : '/');
 
 // "Retire the digital card" (Settings). Any problem reading it = not retired (the card is static and harmless).
 async function cardRetired(env) {

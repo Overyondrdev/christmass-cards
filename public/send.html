@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Send the card to a list · Yondr Christmas Cards</title>
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  <!-- Brand type (Exposure + Milling, 205TF): served same-origin by the Worker after the sign-in (src/yondr-fonts.js). -->
+  <link rel="preload" href="/fonts/205tf-milling-triplex1mm-98ffbd27.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/205tf-exposure-20-61ae5f52.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/yondr-type.css" />
+  <link rel="stylesheet" href="/app.css" />
+  <script type="module" src="/send.js"></script>
+  <script src="https://feedback.overyondrdev.com/widget.js" data-project="cards" defer></script>
+</head>
+<body class="sendlist-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="brand">
+      <a class="brand-logo" href="https://overyondrdev.com/" aria-label="Yondr Dev Portal — all portals"><img src="/brand/yondr-dark-green.svg" alt="" width="104" height="25" /></a>
+      <a class="brand-name" href="/admin"><span class="brand-long">Christmas Cards · </span>Admin</a>
+    </div>
+    <nav class="top-right">
+      <a class="pill-link" href="/admin">Admin</a>
+      <span class="who" data-who></span>
+      <button class="signout" type="button" data-signout hidden>Sign out</button>
+    </nav>
+  </header>
+
+  <main id="main" class="sendlist" tabindex="-1" data-root>
+    <div class="spinner" role="status" aria-label="Loading"></div>
+  </main>
+
+  <div class="toasts" aria-live="polite" data-toasts></div>
+</body>
+</html>

@@ -98,6 +98,27 @@ export const SCHEMA = [
     created_at TEXT NOT NULL
   )`,  // The staff page's tour: which version each person has seen (src/tour.js, handbook 13 "Tours").
   TOUR_TABLE,
+  // "Send the card to a list" (src/send.js): one row per card sent from a Gmail mailbox, so a re-run skips people who
+  // already have it. Only the address, when, which list and who ran it: never a token or the message itself.
+  `CREATE TABLE IF NOT EXISTS card_sends (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,                -- recipient, lower case
+    sent_at TEXT NOT NULL,
+    list_name TEXT,
+    sent_by TEXT NOT NULL,              -- the admin who ran the send
+    account TEXT,                       -- the Google mailbox it went from (for the daily limit)
+    via TEXT NOT NULL DEFAULT 'gmail'   -- gmail | outbox (the staging simulator; no email leaves staging)
+  )`,
+  `CREATE INDEX IF NOT EXISTS card_sends_email ON card_sends(email)`,
+  `CREATE INDEX IF NOT EXISTS card_sends_account ON card_sends(account, sent_at)`,
+  // Addresses that asked not to get the card (src/send.js). Removing one sets removed_at (never deleted).
+  `CREATE TABLE IF NOT EXISTS do_not_email (
+    email TEXT PRIMARY KEY,             -- lower case
+    added_by TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    removed_at TEXT,
+    removed_by TEXT
+  )`,
 ];
 
 // Columns added after the first release (CREATE TABLE IF NOT EXISTS doesn't add them to existing tables).

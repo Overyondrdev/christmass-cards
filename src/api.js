@@ -6,6 +6,8 @@ import { CSRF_HEADER as OPS_CSRF_HEADER, OPS_ORIGIN, OPS_ROLES_PATH, opsRoles } 
 import { cardLinks } from './holiday.js';
 import { verifyMany, verifyAddress, cleanAddress, norm, FIELDS } from './address.js';
 import { tourGet, tourSave } from './tour.js';
+import { handleSend } from './send.js';
+import { isStaging } from './staging.js';
 
 const now = () => new Date().toISOString();
 const json = (data, status = 200, headers = {}) =>
@@ -390,7 +392,9 @@ async function route(request, env, user, role, isAdmin, m, url, parts) {
       verifier: env.GOOGLE_MAPS_API_KEY ? 'google' : 'free', count: mine.results[0].n,
       tutorialDone: !!me.tutorial_done_at, department: me.department || '', card: cardLinks(env),
       // Web OAuth client for "Save as Gmail draft" (not secret). Empty = drafts not set up; the page says so.
-      gmailClientId: gmailClientId(env) });
+      gmailClientId: gmailClientId(env),
+      // Staging: "Send the card to a list" simulates sending (the Outbox) and never calls Google.
+      staging: isStaging(env) });
   }
   // The tour (src/tour.js): which version this person has seen. tutorial is the old guide's call, kept for open pages.
   if (parts[0] === 'tour' && parts.length === 1 && (m === 'GET' || m === 'POST')) {
@@ -461,6 +465,8 @@ async function route(request, env, user, role, isAdmin, m, url, parts) {
       return json({ settings: await settings(env.DB) });
     }
     if (parts[1] === 'admins' || parts[1] === 'owners') return manageAccess(request, env, user, role, parts[1], m);
+    // Send the card to a list (src/send.js): what was sent, the do-not-email list, the staging Outbox.
+    if (parts[1] === 'send' || parts[1] === 'do-not-email') return handleSend(request, env, user, m, parts);
   }
   return err(404, 'Not found');
 }

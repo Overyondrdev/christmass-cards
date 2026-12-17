@@ -111,3 +111,25 @@ CREATE TABLE IF NOT EXISTS tour_progress (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (email, tour_id)
   );
+
+CREATE TABLE IF NOT EXISTS card_sends (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,                -- recipient, lower case
+    sent_at TEXT NOT NULL,
+    list_name TEXT,
+    sent_by TEXT NOT NULL,              -- the admin who ran the send
+    account TEXT,                       -- the Google mailbox it went from (for the daily limit)
+    via TEXT NOT NULL DEFAULT 'gmail'   -- gmail | outbox (the staging simulator; no email leaves staging)
+  );
+
+CREATE INDEX IF NOT EXISTS card_sends_email ON card_sends(email);
+
+CREATE INDEX IF NOT EXISTS card_sends_account ON card_sends(account, sent_at);
+
+CREATE TABLE IF NOT EXISTS do_not_email (
+    email TEXT PRIMARY KEY,             -- lower case
+    added_by TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    removed_at TEXT,
+    removed_by TEXT
+  );

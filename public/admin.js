@@ -31,7 +31,7 @@ function shell() {
   root.innerHTML = `
     <div class="admin-head">
       <div><h1>Christmas card list</h1><p data-head-sub>Everything your colleagues have added, in one place.</p></div>
-      <div class="tools"><a class="btn btn-primary" href="/api/admin/export.csv" data-export download>
+      <div class="tools"><a class="btn" href="/admin/send" data-send-list>Send the card to a list</a><a class="btn btn-primary" href="/api/admin/export.csv" data-export download>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v12m0 0-5-5m5 5 5-5M4 20h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Export all (CSV)</a></div>
     </div>
@@ -130,6 +130,11 @@ function sendHref() {
   const q = filtersToQuery(state.filters);
   return '/closed-preview?scope=all' + (q ? '&' + q.slice(1) : '') + '#many';
 }
+// "Send the card to a list" (/admin/send) with exactly these clients, from a Yondr mailbox.
+function sendListHref() {
+  const q = filtersToQuery(state.filters);
+  return '/admin/send?from=clients' + (q ? '&' + q.slice(1) : '');
+}
 const opt = (value, label, current) => `<option value="${esc(value)}" ${value === current ? 'selected' : ''}>${esc(label)}</option>`;
 function clients(v) {
   const f = state.filters;
@@ -148,7 +153,8 @@ function clients(v) {
         <button type="button" class="chip f-verify" data-verify aria-pressed="${f.verify === '1'}" title="Addresses the check flagged that nobody has confirmed yet">${ICONS.warn}<span>Needs verification</span><i data-verify-count></i></button>
         <span class="grow"></span>
         <a class="btn btn-sm" href="${esc(exportHref())}" download data-export-filtered>Export these</a>
-        ${state.me.settings.cardRetired ? '' : `<a class="btn btn-sm" href="${esc(sendHref())}" data-send-filtered title="Gmail drafts of the digital card for the clients shown here that have an email">Send the card to these</a>`}
+        ${state.me.settings.cardRetired ? '' : `<a class="btn btn-sm" href="${esc(sendHref())}" data-send-filtered title="Gmail drafts of the digital card for the clients shown here that have an email">Send the card to these</a>
+          <a class="btn btn-sm" href="${esc(sendListHref())}" data-send-list-filtered title="Send the card to the clients shown here from a Yondr mailbox">Send from a mailbox</a>`}
       </div>
       <div class="f-row">
         <select data-f="added_by" aria-label="Added by">${opt('', 'Added by anyone', f.added_by)}${people.map((p) => opt(p.email, `${p.name} (${p.total})`, f.added_by)).join('')}</select>
@@ -424,7 +430,8 @@ function settings(v) {
     <p class="sub retire-note">The public card then shows “This holiday card has ended” and the staff page just says the list is closed. Nothing is deleted: this admin page, the exports and every client stay available. Untick to bring the card back.</p>
     <p class="sub gmail-setup" data-gmail-setup>${state.me.gmailClientId
       ? 'Gmail drafts: on. Staff can create Gmail drafts of the card from the send page.'
-      : 'Gmail drafts: not set up yet. Staff see “Open in Gmail” instead. To turn drafts on, set <code>GOOGLE_GMAIL_CLIENT_ID</code> (README, “Send the digital card”).'}</p>
+      : 'Gmail drafts: not set up yet. Staff see “Open in Gmail” instead. To turn drafts on, set <code>GOOGLE_GMAIL_CLIENT_ID</code> (README, “Send the digital card”).'}
+      <a href="/admin/send">Send the card to a list</a> from a Yondr mailbox${state.me.gmailClientId ? '.' : ` needs the same setting: <a href="https://github.com/Overyondrdev/christmass-cards/blob/main/docs/GMAIL-SETUP.md" target="_blank" rel="noopener">setup steps</a>.`}</p>
     <div><button class="btn btn-primary" type="button" data-save-settings>Save settings</button></div>
   </div>`;
   $('[data-save-settings]', v).onclick = async () => {

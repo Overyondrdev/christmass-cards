@@ -143,9 +143,10 @@ function reveal(){
 $('#again').onclick=()=>location.reload();
 $('#copy').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(location.href.replace(/#.*$/,''));b.textContent='Link copied'}catch(err){b.textContent='Copy failed'}};
 
-/* ---------- optional sender line: ?from=<name> (text only, max 60 characters) ---------- */
-{const f=(new URLSearchParams(location.search).get('from')||'').replace(/[\u0000-\u001f\u007f-\u009f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,60);
- if(f){const el=$('#from');el.textContent='From '+f+' at Yondr';el.style.transitionDelay='4.1s';el.hidden=false}}
+/* ---------- optional line: ?to=<first name> (max 40) and ?from=<name> (max 60), text only ---------- */
+{const q=new URLSearchParams(location.search),c=(k,n)=>(q.get(k)||'').replace(/[\u0000-\u001f\u007f-\u009f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,n);
+ const t=c('to',40),f=c('from',60),line=[t&&'For '+t,f&&'From '+f+' at Yondr'].filter(Boolean).join(' · ');
+ if(line){const el=$('#from');el.textContent=line;el.style.transitionDelay='4.1s';el.hidden=false}}
 
 /* ---------- boot ---------- */
 layout();
