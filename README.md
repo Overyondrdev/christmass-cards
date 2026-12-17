@@ -169,6 +169,11 @@ Never commit `.dev.vars`, `.env*` or keys. Database changes must be additive (se
   - **CSP**: only the closed page (`/closed-preview`, and `/` once closed) may load `https://accounts.google.com/gsi/client`
     (script), frame/connect `https://accounts.google.com/gsi/`, its `gsi/style`, and connect to
     `https://gmail.googleapis.com` (`withGmailCsp` in `src/index.js`). Every other page keeps the strict policy.
+  - **From the signed-in address (owner, 17 Dec 2026; docs/SEND-SETUP.md):** with the secret `RESEND_API_KEY` and
+    `SEND_FROM_DOMAIN` (`overyondr.com`), the server sends each email through Resend from the signed-in person's own
+    address (the general mailbox the card team signs in with), Reply-To the same; no Google window or Cloud setup.
+    `POST /api/admin/send/email` builds the email itself (holiday-email.js, merge.js), refuses do-not-email and
+    already-sent addresses and records each send (`via = 'resend'`). `/api/me` returns `sender`. Staging: the Outbox.
   - **Setup:** `GOOGLE_GMAIL_CLIENT_ID` in `wrangler.jsonc` (a plain var, not a secret; production and staging). Until
     it is set, staff get *Open in Gmail* / *Copy addresses* + *Copy card* instead, and admins see a note in Settings. The OAuth client is a
     **Web application** client in the Google Cloud project `overyondrdev-sign-in` (internal app, so no Google

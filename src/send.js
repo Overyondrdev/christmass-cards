@@ -14,9 +14,46 @@
 //   POST   /api/admin/do-not-email   { emails } (array or pasted text) → { added, invalid }
 //   DELETE /api/admin/do-not-email   { email } → { ok }
 //   GET|POST /api/admin/send/outbox  staging only (the simulator)
+//   POST   /api/admin/send/email    { to, name, first, company, subject, message, signoff, list, test } → { id }
+//
+// Sending from the signed-in address (owner, 17 Dec 2026): when RESEND_API_KEY and SEND_FROM_DOMAIN are set, the
+// server sends each list email itself through Resend, From and Reply-To the signed-in person's own address (e.g. the
+// general Yondr mailbox Kaley signs in with), so nobody needs Google's Gmail permission. Only an address on
+// SEND_FROM_DOMAIN can send (the domain is verified in Resend). The server builds the email from the fields with the
+// same code as the preview (holiday-email.js, merge.js), so the page can't send arbitrary HTML. Staging writes to the
+// Outbox instead and never calls Resend.
 import { isEmail, parseRecipients } from '../public/gmail.js';
 import { RUN_CAP, DAILY_CAP } from '../public/send-run.js';
 import { isStaging, stagingTables } from './staging.js';
+import { buildEmail, personalUrl, SUBJECT, MAX, OPT_OUT_LINE } from '../public/holiday-email.js';
+import { merge } from '../public/merge.js';
+import { cardLinks } from './holiday.js';
+
+/** The card says "For <first name> · From the team at Yondr" (as the page's preview). */
+export const CARD_FROM = 'the team';
+export const RESEND_API = 'https://api.resend.com/emails';
+
+/**
+ * Who list emails come from for this person: { mode: 'resend', from } when the server sends (Resend set up, or staging),
+ * else null (the page falls back to Gmail in the browser). Only an address on SEND_FROM_DOMAIN.
+ */
+export function senderFor(env, user) {
+  const email = lower(user && user.email);
+  if (!isEmail(email)) return null;
+  if (isStaging(env)) return { mode: 'resend', from: email, outbox: true };
+  const domain = lower(env.SEND_FROM_DOMAIN);
+  if (!env.RESEND_API_KEY || !domain || !email.endsWith('@' + domain)) return null;
+  return { mode: 'resend', from: email };
+}
+
+/** One person's email, exactly as the page previews it: merge fields, "Dear <first name>," or "Hello,", the card link. */
+export function listEmail(env, f, p) {
+  const card = cardLinks(env);
+  const e = buildEmail({ greeting: p.first || '', hello: 'Hello', message: merge(f.message, p), signoff: merge(f.signoff, p),
+    cardUrl: personalUrl(card.url, CARD_FROM, p.first || ''), gifUrl: card.gif, footer: OPT_OUT_LINE });
+  return { subject: merge(f.subject, p).slice(0, MAX.subject) || SUBJECT, html: e.html, text: e.text };
+}
+
 
 const now = () => new Date().toISOString();
 const json = (data, status = 200) =>
@@ -123,6 +160,60 @@ async function outbox(request, env, user, m) {
   return json({ id: 'outbox-' + r.id });
 }
 
+// One list email, sent by the server (see the top of this file). A test goes to the sender's own address and is not
+// recorded; a real one is refused for someone on the do-not-email list or already sent the card, and recorded after
+// Resend accepts it. The answers runSends (public/send-run.js) understands: 200 { id }, 401 signed out, 403 not allowed,
+// 429 slow down (retried), 4xx this address only.
+async function sendEmail(request, env, user) {
+  const sender = senderFor(env, user);
+  if (!sender) return err(403, 'Sending from your address isn’t set up. Ask the owner.');
+  const b = await request.json().catch(() => ({}));
+  const test = b.test === true;
+  const to = test ? sender.from : lower(b.to);
+  if (!isEmail(to)) return json({ error: { message: 'Not a valid email address.' } }, 422);
+  const p = { email: to, name: clip(b.name, 120), first: clip(b.first, 60), company: clip(b.company, 120) };
+  const f = { subject: String(b.subject ?? '').slice(0, MAX.subject), message: String(b.message ?? '').slice(0, MAX.message), signoff: String(b.signoff ?? '').slice(0, MAX.signoff) };
+  if (!test) {
+    const blocked = await env.DB.prepare('SELECT 1 FROM do_not_email WHERE email = ? AND removed_at IS NULL').bind(to).first();
+    if (blocked) return json({ error: { message: 'On the do-not-email list.' } }, 409);
+    const sent = await env.DB.prepare('SELECT 1 FROM card_sends WHERE email = ? LIMIT 1').bind(to).first();
+    if (sent) return json({ error: { message: 'Already sent the card.' } }, 409);
+    if ((await sentToday(env.DB, sender.from)) >= DAILY_CAP) return json({ error: { message: 'Daily sending limit reached', status: 'quota' } }, 429);
+  }
+  const mail = listEmail(env, f, p);
+  let id;
+  if (sender.outbox) {
+    await stagingTables(env);
+    const r = await env.DB.prepare('INSERT INTO staging_outbox (created_at, sent_by, account, to_email, subject, first_line) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(now(), user.email, sender.from, to, clip(mail.subject, 200), clip(mail.text.split('\n\n').slice(0, 2).join(' '), 200)).first();
+    id = 'outbox-' + r.id;
+  } else {
+    const name = clip(env.SEND_FROM_NAME || 'Yondr', 60).replace(/[<>"]/g, '');
+    const res = await fetch(RESEND_API, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: `${name} <${sender.from}>`, to: [p.name ? `${p.name.replace(/[<>"]/g, '')} <${to}>` : to], reply_to: sender.from,
+        subject: mail.subject, html: mail.html, text: mail.text }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message = String((d && (d.message || d.error)) || res.status).slice(0, 300);
+      console.error('resend refused', res.status, message);
+      // A refused key or unverified domain is the setup, not the person: stop the run (403); rate limits are retried.
+      if (res.status === 401 || res.status === 403) return json({ error: { message: `The email service refused: ${message}` } }, 403);
+      if (res.status === 429) return json({ error: { message: 'rate limited', errors: [{ reason: 'rateLimitExceeded' }] } }, 429);
+      if (res.status >= 500) return json({ error: { message } }, 502);
+      return json({ error: { message } }, 422);
+    }
+    id = String(d.id || '');
+  }
+  if (!test) {
+    await env.DB.prepare('INSERT INTO card_sends (email, sent_at, list_name, sent_by, account, via) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(to, now(), clip(b.list, 120) || null, user.email, sender.from, sender.outbox ? 'outbox' : 'resend').run();
+  }
+  return json({ id });
+}
+
 /** Every /api/admin/send/* and /api/admin/do-not-email call (the caller has checked that the person is an admin). */
 export async function handleSend(request, env, user, m, parts) {
   if (parts[1] === 'do-not-email' && !parts[2]) return doNotEmail(request, env, user, m);
@@ -131,5 +222,6 @@ export async function handleSend(request, env, user, m, parts) {
   if (parts[2] === 'record' && m === 'POST') return record(request, env, user);
   if (parts[2] === 'summary' && m === 'GET') return summary(env);
   if (parts[2] === 'outbox') return outbox(request, env, user, m);
+  if (parts[2] === 'email' && m === 'POST') return sendEmail(request, env, user);
   return err(404, 'Not found');
 }

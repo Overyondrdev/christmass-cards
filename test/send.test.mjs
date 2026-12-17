@@ -373,3 +373,50 @@ test('send list: the person can say which column is which', () => {
   // Junk in a chosen map is ignored.
   assert.deepEqual(rowsToRecipients(rows, { email: 2, name: -1, company: 'x', bogus: 3 }).columns, ['Email']);
 });
+
+test('sending from the signed-in address: Resend, From and Reply-To the sender, built by the server, recorded, never twice', async () => {
+  const { DB, as } = setup({ RESEND_API_KEY: 're_test', SEND_FROM_DOMAIN: 'overyondr.com' });
+  const realFetch = globalThis.fetch;
+  const sentMail = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url) === 'https://api.resend.com/emails') { sentMail.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 'em_' + sentMail.length }), { status: 200 }); }
+    return realFetch(url, init);
+  };
+  try {
+    const me = await (await call(as(ADMIN), '/api/me')).json();
+    assert.deepEqual(me.sender, { mode: 'resend', from: ADMIN });
+    const body = { to: 'avery@northwind.example', name: 'Avery Quinn', first: 'Avery', company: 'Northwind', list: 'Partners',
+      subject: 'Happy holidays, {first name}', message: 'To you and the team at {school or company}.', signoff: 'Warm wishes' };
+    // A test goes to the sender, whatever `to` says, and isn't recorded.
+    let r = await call(as(ADMIN), '/api/admin/send/email', { method: 'POST', body: { ...body, test: true } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(sentMail[0].to, [`Avery Quinn <${ADMIN}>`]);
+    r = await call(as(ADMIN), '/api/admin/send/email', { method: 'POST', body });
+    assert.equal(r.status, 200);
+    const m = sentMail[1];
+    assert.equal(m.from, `Yondr <${ADMIN}>`);
+    assert.equal(m.reply_to, ADMIN);
+    assert.deepEqual(m.to, ['Avery Quinn <avery@northwind.example>']);
+    assert.equal(m.subject, 'Happy holidays, Avery');
+    assert.match(m.html, /Dear Avery,/);
+    assert.match(m.html, /the team at Northwind\./);
+    assert.match(m.html, /to=Avery/);
+    const rows = DB.raw.prepare('SELECT email, list_name, account, via FROM card_sends').all();
+    assert.deepEqual(rows.map((x) => ({ ...x })), [{ email: 'avery@northwind.example', list_name: 'Partners', account: ADMIN, via: 'resend' }]);
+    // Never twice; never to the do-not-email list.
+    assert.equal((await call(as(ADMIN), '/api/admin/send/email', { method: 'POST', body })).status, 409);
+    await call(as(ADMIN), '/api/admin/do-not-email', { method: 'POST', body: { emails: 'kim@woodgrove.example' } });
+    assert.equal((await call(as(ADMIN), '/api/admin/send/email', { method: 'POST', body: { ...body, to: 'kim@woodgrove.example' } })).status, 409);
+    assert.equal(sentMail.length, 2);
+    // Staff can't send; an address off the verified domain can't send.
+    assert.equal((await call(as(STAFF), '/api/admin/send/email', { method: 'POST', body })).status, 403);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('without Resend set up, or off the verified domain, there is no server sender (the page falls back to Gmail)', async () => {
+  const { as } = setup();
+  assert.equal((await (await call(as(ADMIN), '/api/me')).json()).sender, null);
+  assert.equal((await call(as(ADMIN), '/api/admin/send/email', { method: 'POST', body: { to: 'a@example.com' } })).status, 403);
+  const { as: as2 } = setup({ RESEND_API_KEY: 're_test', SEND_FROM_DOMAIN: 'example.org' });
+  assert.equal((await (await call(as2(ADMIN), '/api/me')).json()).sender, null);
+});

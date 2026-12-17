@@ -95,12 +95,13 @@ test('upload → counts → preview → test first → send → summary → stop
   await expect(page.locator('[data-subject-preview]')).toHaveText('Season’s greetings, Avery');
   await shot(page, 'send-2a-school');
 
-  // Send is locked until the account is chosen and a test was sent
+  // It sends from the address the person signed in with (the server sends: no Google window, no account to choose);
+  // Send is locked until a test was sent
   const go = page.locator('[data-go]');
-  await expect(go).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Send me a test' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Choose the sending account' }).click();
-  await expect(page.locator('[data-account]')).toHaveText('card-sender.staging@overyondr.com');
+  await expect(page.locator('[data-account]')).toHaveText(P.admin);
+  await expect(page.getByRole('button', { name: 'Choose the sending account' })).toHaveCount(0);
+  await expect(page.getByText('Gmail sending isn’t switched on yet')).toHaveCount(0);
+  await expect(page.getByLabel('Create Gmail drafts instead')).toHaveCount(0);
   await expect(go).toBeDisabled();
   await expect(page.locator('[data-go-hint]')).toHaveText('Send yourself a test first (step 3).');
   await shot(page, 'send-2-preview');

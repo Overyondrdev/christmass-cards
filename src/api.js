@@ -6,7 +6,7 @@ import { CSRF_HEADER as OPS_CSRF_HEADER, OPS_ORIGIN, OPS_ROLES_PATH, opsRoles } 
 import { cardLinks } from './holiday.js';
 import { verifyMany, verifyAddress, cleanAddress, norm, FIELDS } from './address.js';
 import { tourGet, tourSave } from './tour.js';
-import { handleSend } from './send.js';
+import { handleSend, senderFor } from './send.js';
 import { isStaging } from './staging.js';
 
 const now = () => new Date().toISOString();
@@ -394,7 +394,9 @@ async function route(request, env, user, role, isAdmin, m, url, parts) {
       // Web OAuth client for "Save as Gmail draft" (not secret). Empty = drafts not set up; the page says so.
       gmailClientId: gmailClientId(env),
       // Staging: "Send the card to a list" simulates sending (the Outbox) and never calls Google.
-      staging: isStaging(env) });
+      staging: isStaging(env),
+      // Who "Send the card to a list" sends from: the signed-in address through the server (src/send.js), or null (Gmail).
+      sender: senderFor(env, user) });
   }
   // The tour (src/tour.js): which version this person has seen. tutorial is the old guide's call, kept for open pages.
   if (parts[0] === 'tour' && parts.length === 1 && (m === 'GET' || m === 'POST')) {
