@@ -1,6 +1,7 @@
 // "Send the card to a list" (/admin/send): for the card team (admins), one screen in four steps:
 //   1 List     upload a CSV/Excel file, paste cells or addresses, or use the card list → counts (ready / not valid /
-//              duplicates / already sent / do-not-email), columns matched automatically (send-list.js)
+//              duplicates / already sent / do-not-email), columns matched automatically (send-list.js); for a
+//              spreadsheet, "Which column is which?" lets the person correct the email, name and school-or-company columns
 //   2 Email    subject, message and sign-off, with the real email (buildEmail) previewed per person ("Dear <first name>,")
 //   3 Test     "Send me a test" from the chosen mailbox: required before the first real send, again after an edit
 //   4 Send     one personal email each from a Gmail mailbox (Google's account chooser: "Use another account" for the
@@ -14,7 +15,7 @@ import { merge, usesOrg, insertAt, listMessage, INSERTS } from './merge.js';
 import { buildMime, gmailAccount, draftLink } from './gmail.js';
 import { loadGoogle, gmailToken } from './gmail-auth.js';
 import { readFile } from './sheet.js';
-import { parseList, rowsToRecipients, clientsToRecipients, prepareList, listEmails, listNameFrom, withoutOrg } from './send-list.js';
+import { parseList, rowsToRecipients, clientsToRecipients, prepareList, listEmails, listNameFrom, withoutOrg, columnChoices, COLUMN_LABELS } from './send-list.js';
 import { LIST_SCOPES, SEND_GAP_MS, planRun, eta, contentKey, runSends, gmailTransport } from './send-run.js';
 import { applyFilters, filtersFromQuery, filtersToQuery } from './admin-filters.js';
 
@@ -27,7 +28,7 @@ const CARD_FROM = 'the team';
 
 const root = $('[data-root]');
 const state = {
-  me: null, sim: false, gmail: null, account: '', parsed: null, listName: '', columns: [], prep: null,
+  me: null, sim: false, gmail: null, account: '', parsed: null, sheet: null, listName: '', columns: [], prep: null,
   check: { sent: new Set(), blocked: new Set(), sentToday: 0, runCap: 500, dailyCap: 1500 },
   test: { key: '', to: '' }, mode: 'send', running: false, stop: false, previewAt: 0, open: '', sentHere: new Set(), dne: [],
 };
@@ -84,6 +85,11 @@ function shell() {
           <label class="field"><span>List name</span><input type="text" data-list-name maxlength="80" /></label>
           <p class="hint" data-columns></p>
         </div>
+        <fieldset class="sl-map" data-map hidden>
+          <legend>Which column is which?</legend>
+          <p class="hint">We matched these from your list. If one is wrong, pick the right column. The name and the school or company fill in the message.</p>
+          <div class="sl-map-grid" data-map-grid></div>
+        </fieldset>
         <ul class="sl-counts" data-counts aria-label="Your list"></ul>
         <p class="hint" data-org-note></p>
         <div class="sl-detail" data-detail hidden></div>
@@ -144,11 +150,14 @@ function shell() {
 }
 
 // ------------------------------------------------------------------ 1 list
-async function loadParsed(parsed, name) {
+async function loadParsed(parsed, name, keepName = false) {
   state.parsed = parsed;
   state.columns = parsed.columns || [];
-  state.listName = listNameFrom(name);
-  $('[data-list-name]').value = state.listName;
+  state.sheet = parsed.sheet || null;
+  if (!keepName) {
+    state.listName = listNameFrom(name);
+    $('[data-list-name]').value = state.listName;
+  }
   state.open = '';
   state.previewAt = 0;
   await refreshCheck();
@@ -169,6 +178,7 @@ function renderList() {
   const p = state.prep;
   box.hidden = false;
   $('[data-columns]').textContent = state.columns.length ? `Matched: ${state.columns.join(' · ')}` : '';
+  renderMap();
   const chips = [
     ['ready', 'ok', p.ready.length, 'ready'],
     ['invalid', 'bad', p.invalid.length, 'not valid'],
@@ -187,6 +197,36 @@ function renderList() {
     const shown = list.slice(0, 100).map((r) => typeof r === 'string' ? `<li>${esc(r)}</li>` : `<li><b>${esc(r.name || r.email)}</b>${r.name ? ` <span class="muted">${esc(r.email)}</span>` : ''}</li>`).join('');
     d.innerHTML = `<ul>${shown}</ul>${list.length > 100 ? `<p class="hint">and ${n(list.length - 100, 'more', 'more')}</p>` : ''}`;
   }
+}
+
+// "Which column is which?": one choice per field, from the spreadsheet's own columns (with an example value), or
+// "Not in my list". Changing one re-reads the rows with the person's choices (rowsToRecipients with a map).
+const MAP_FIELDS = ['email', 'first', 'last', 'name', 'company'];
+const MAP_LABELS = { ...COLUMN_LABELS, name: 'Full name' };
+function renderMap() {
+  const box = $('[data-map]');
+  const cols = columnChoices(state.sheet);
+  box.hidden = !cols.length;
+  if (!cols.length) return;
+  const map = state.sheet.map || {};
+  $('[data-map-grid]').innerHTML = MAP_FIELDS.map((k) => {
+    const opts = cols.map((c) => `<option value="${c.index}"${map[k] === c.index ? ' selected' : ''}>${esc(c.label)}${c.example ? ` · e.g. ${esc(c.example)}` : ''}</option>`).join('');
+    return `<label class="field"><span>${esc(MAP_LABELS[k])}${k === 'email' ? '' : ' <i class="muted">optional</i>'}</span>
+      <select data-map-field="${k}"><option value=""${map[k] === undefined ? ' selected' : ''}>${k === 'email' ? 'Choose the email column' : 'Not in my list'}</option>${opts}</select></label>`;
+  }).join('');
+}
+async function chooseColumn(field, value) {
+  if (!state.sheet) return;
+  const map = { ...state.sheet.map };
+  if (value === '') delete map[field];
+  else {
+    const i = Number(value);
+    for (const k of MAP_FIELDS) if (map[k] === i) delete map[k]; // one column fills one field
+    map[field] = i;
+  }
+  await loadParsed(rowsToRecipients(state.sheet.rows, map), '', true);
+  const again = $(`[data-map-field="${field}"]`);
+  if (again) again.focus();
 }
 
 async function useFile(file) {
@@ -502,6 +542,7 @@ function wire() {
     $(sel).addEventListener('input', () => { renderEmail(); renderSend(); });
     $(sel).addEventListener('focus', (e) => { lastField = e.target; });
   }
+  root.addEventListener('change', (e) => { if (e.target.matches('[data-map-field]')) chooseColumn(e.target.dataset.mapField, e.target.value); });
   root.addEventListener('change', (e) => { if (e.target.matches('[data-show]')) { state.previewAt = Number(e.target.value) || 0; renderEmail(); } });
   $('[data-reset]').onclick = () => { $('[data-subject]').value = SUBJECT; $('[data-message]').value = listMessage(); $('[data-signoff]').value = DEFAULT_SIGNOFF; renderEmail(); renderSend(); };
   $$('input[name="sl-mode"]').forEach((r) => r.addEventListener('change', renderSend));

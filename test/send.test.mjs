@@ -4,7 +4,7 @@
 // (src/send.js) with the staging Outbox. The real Gmail API is never called. Fictional people only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseList, rowsToRecipients, prepareList, clientsToRecipients, mapColumns, listNameFrom, listEmails } from '../public/send-list.js';
+import { parseList, rowsToRecipients, prepareList, clientsToRecipients, mapColumns, listNameFrom, listEmails, columnChoices } from '../public/send-list.js';
 import { planRun, runSends, gmailTransport, eta, contentKey, RUN_CAP, DAILY_CAP, SEND_GAP_MS, BACKOFF_MS, LIST_SCOPES } from '../public/send-run.js';
 import { buildEmail, OPT_OUT_LINE, personalUrl } from '../public/holiday-email.js';
 import { merge, usesOrg, insertAt, listMessage, ORG_FALLBACK } from '../public/merge.js';
@@ -350,4 +350,26 @@ test('insert buttons put the field at the cursor with spaces around it', () => {
   assert.deepEqual(insertAt('Hello', 5, 5, '{first name}'), { value: 'Hello {first name}', caret: 18 });
   assert.deepEqual(insertAt('Dear ,', 5, 5, '{first name}'), { value: 'Dear {first name},', caret: 17 });
   assert.equal(insertAt('to the team', 3, 11, '{school or company}').value, 'to {school or company}');
+});
+
+test('send list: the person can say which column is which', () => {
+  // Headers we can't match: "Contact" is a name, "Site" is the school, "Notes" isn't either.
+  const rows = [['Site', 'Contact', 'Addr', 'Notes'], ['Lincoln High', 'Maria Lopez', 'maria@example.com', 'VIP'], ['', 'Ana Ruiz', 'ana@example.com', '']];
+  const auto = rowsToRecipients(rows);
+  assert.equal(auto.sheet.header, true); // no "email" header, but a first row without addresses
+  assert.equal(auto.invalid.length, 0);
+  const choices = columnChoices(auto.sheet);
+  assert.equal(choices.length, 4);
+  assert.equal(choices[2].example, 'maria@example.com');
+  assert.equal(choices[2].label, 'Addr (column C)');
+  const chosen = rowsToRecipients(rows, { email: 2, name: 1, company: 0 });
+  assert.deepEqual(chosen.recipients[0], { email: 'maria@example.com', name: 'Maria Lopez', first: 'Maria', company: 'Lincoln High' });
+  assert.equal(chosen.recipients[1].company, '');
+  assert.deepEqual(chosen.columns, ['Email', 'Name', 'School or company']);
+  // With a header row the labels name the column; without an email column nobody is ready.
+  const h = rowsToRecipients([['Email', 'Org'], ['a@example.com', 'Tailspin']]);
+  assert.equal(columnChoices(h.sheet)[1].label, 'Org (column B)');
+  assert.equal(rowsToRecipients(rows, { name: 1 }).recipients.length, 0);
+  // Junk in a chosen map is ignored.
+  assert.deepEqual(rowsToRecipients(rows, { email: 2, name: -1, company: 'x', bogus: 3 }).columns, ['Email']);
 });
