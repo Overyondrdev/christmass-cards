@@ -32,7 +32,13 @@
     // Cloud project overyondrdev-sign-in, scopes gmail.compose + gmail.send, JavaScript origins cards. and
     // staging-cards.overyondrdev.com; docs/GMAIL-SETUP.md). Not a secret: it is sent to every browser. Empty = staff
     // get "Open in Gmail" and /admin/send says Gmail sending isn't switched on yet; everything else works.
-    "GOOGLE_GMAIL_CLIENT_ID": ""
+    "GOOGLE_GMAIL_CLIENT_ID": "",
+    // "Send the card to a list" from the signed-in address (docs/SEND-SETUP.md): the server sends through Resend, From
+    // the signed-in person's own address on this domain (verified in Resend). Needs the secret RESEND_API_KEY too;
+    // without it the page falls back to Gmail. SEND_FROM_NAME is the display name ("Yondr <address>").
+    "SEND_FROM_DOMAIN": "overyondr.com",
+    "SEND_FROM_NAME": "Yondr"
+    // Secret RESEND_API_KEY: a Resend API key with sending access to overyondr.com (never in this file).
     // Secret (set in the dashboard or with `npx wrangler secret put GOOGLE_MAPS_API_KEY`):
     //   GOOGLE_MAPS_API_KEY  Google Address Validation API key. Without it, only the built-in checks run.
   },

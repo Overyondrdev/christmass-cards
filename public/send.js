@@ -4,7 +4,9 @@
 //              spreadsheet, "Which column is which?" lets the person correct the email, name and school-or-company columns
 //   2 Email    subject, message and sign-off, with the real email (buildEmail) previewed per person ("Dear <first name>,")
 //   3 Test     "Send me a test" from the chosen mailbox: required before the first real send, again after an edit
-//   4 Send     one personal email each from a Gmail mailbox (Google's account chooser: "Use another account" for the
+//   4 Send     one personal email each. With the server sender (me.sender, owner 17 Dec 2026) the server sends each one
+//              through Resend from the signed-in address (Kaley signs in with the general mailbox): no Google window.
+//              Otherwise from a Gmail mailbox (Google's account chooser: "Use another account" for the
 //              general Yondr mailbox), about one a second, Stop, retries, summary; or Gmail drafts instead
 // The Google token stays in this page's memory and goes only to Gmail (send-run.js, gmail-auth.js). The server records
 // email + time + list name for each message sent, so a stopped or repeated run skips people who already have the card
@@ -34,7 +36,9 @@ const state = {
 };
 const n = (k, one, many) => `${Number(k).toLocaleString('en-US')} ${k === 1 ? one : many}`;
 const fields = () => ({ subject: $('[data-subject]').value.trim() || SUBJECT, message: $('[data-message]').value, signoff: $('[data-signoff]').value });
-const canSend = () => state.sim || !!state.gmail;
+// The server sends from the signed-in address (src/send.js senderFor): no Google window, no account to choose.
+const server = () => !!(state.me && state.me.sender);
+const canSend = () => server() || state.sim || !!state.gmail;
 
 // One person's email: the merge fields filled in from their row (merge.js), "Dear <first name>," or "Hello,", and the
 // card link with "For <first name>". Every value is escaped by buildEmail.
@@ -56,7 +60,7 @@ const STEP = (num, id, title, body) => `<section class="sl-step" data-step="${id
 
 function shell() {
   const s = state.me.settings;
-  const setup = !state.sim && !state.gmail;
+  const setup = !server() && !state.sim && !state.gmail;
   root.innerHTML = `
     <div class="sl-head">
       <h1>Send the card to a list</h1>
@@ -125,7 +129,7 @@ function shell() {
       <fieldset class="sl-mode">
         <legend class="sr">How to send</legend>
         <label><input type="radio" name="sl-mode" value="send" checked /> Send now</label>
-        <label><input type="radio" name="sl-mode" value="draft" /> Create Gmail drafts instead</label>
+        ${server() ? '' : '<label><input type="radio" name="sl-mode" value="draft" /> Create Gmail drafts instead</label>'}
       </fieldset>
       <div class="send-actions">
         <button class="btn btn-primary btn-lg" type="button" data-go disabled>Send</button>
@@ -281,7 +285,8 @@ function renderEmail() {
   }
   renderOrgNote();
   const from = $('[data-from]');
-  if (state.account) from.innerHTML = `<span>From <b data-account>${esc(state.account)}</b></span> <button class="linkbtn" type="button" data-choose ${state.running ? 'disabled' : ''}>Change</button>`;
+  if (server()) from.innerHTML = `<span>From <b data-account>${esc(state.account)}</b></span><small>The address you signed in with. Replies come back to it.</small>`;
+  else if (state.account) from.innerHTML = `<span>From <b data-account>${esc(state.account)}</b></span> <button class="linkbtn" type="button" data-choose ${state.running ? 'disabled' : ''}>Change</button>`;
   else if (canSend()) from.innerHTML = `<button class="btn btn-lichen" type="button" data-choose>Choose the sending account</button><small>Pick the Yondr mailbox. Not listed? Choose “Use another account”.</small>`;
   else from.innerHTML = '<span class="muted">From: Gmail sending isn’t switched on yet.</span>';
 }
@@ -337,6 +342,15 @@ function chooseAccount() {
 
 /** The `send(job)` for this page: Gmail with a fresh token, or the staging Outbox. */
 async function transport(kind) {
+  if (server()) {
+    const f = fields();
+    const listName = ($('[data-list-name]').value.trim() || state.listName);
+    return (job) => fetch('/api/admin/send/email', {
+      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch' },
+      body: JSON.stringify({ to: job.to, name: job.person.name || '', first: job.person.first || '', company: job.person.company || '',
+        subject: f.subject, message: f.message, signoff: f.signoff, list: listName, test: job.key === 'test' }),
+    });
+  }
   if (state.sim) {
     return (job) => fetch('/api/admin/send/outbox', {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
@@ -348,6 +362,9 @@ async function transport(kind) {
 }
 
 function authProblem(stopped) {
+  if (stopped === 'auth' && server()) return 'Your sign-in expired. Reload the page, sign in again and press Send: nobody gets the card twice.';
+  if (stopped === 'permission' && server()) return 'Sending was refused (the email service setup). Tell Chad; nothing more was sent.';
+  if (stopped === 'quota' && server()) return 'This address has reached today’s sending limit. Send the rest tomorrow.';
   if (stopped === 'auth') { if (state.gmail) state.gmail.forget(); return 'The Google sign-in expired. Press Send again to carry on with the rest.'; }
   if (stopped === 'permission') { if (state.gmail) state.gmail.forget(); return 'Gmail said no. Choose the account again and allow Gmail in the Google window.'; }
   if (stopped === 'quota') return 'Gmail’s daily sending limit for this mailbox is reached. Send the rest tomorrow.';
@@ -446,7 +463,7 @@ async function sendAll() {
   text.textContent = `${verb} 0 of ${jobs.length.toLocaleString('en-US')} · ${eta(jobs.length)} left`;
   const res = await runSends({
     jobs, send, shouldStop: () => state.stop,
-    record: draft ? async () => {} : async (job) => {
+    record: draft ? async () => {} : server() ? async (job) => { state.sentHere.add(job.key); } : async (job) => {
       state.sentHere.add(job.key);
       for (let i = 0; i < 3; i++) {
         const r = await api('admin/send/record', { method: 'POST', body: { email: job.key, list: listName, account: state.account, via: state.sim ? 'outbox' : 'gmail' } });
@@ -582,7 +599,8 @@ async function boot() {
     return;
   }
   state.sim = !!me.data.staging;
-  setupGoogle();
+  if (me.data.sender) state.account = me.data.sender.from; // the server sends from the signed-in address
+  else setupGoogle();
   shell();
   wire();
   renderAll();

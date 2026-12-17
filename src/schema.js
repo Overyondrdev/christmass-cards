@@ -107,7 +107,7 @@ export const SCHEMA = [
     list_name TEXT,
     sent_by TEXT NOT NULL,              -- the admin who ran the send
     account TEXT,                       -- the Google mailbox it went from (for the daily limit)
-    via TEXT NOT NULL DEFAULT 'gmail'   -- gmail | outbox (the staging simulator; no email leaves staging)
+    via TEXT NOT NULL DEFAULT 'gmail'   -- gmail | resend (sent by the server) | outbox (the staging simulator)
   )`,
   `CREATE INDEX IF NOT EXISTS card_sends_email ON card_sends(email)`,
   `CREATE INDEX IF NOT EXISTS card_sends_account ON card_sends(account, sent_at)`,
