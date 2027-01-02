@@ -30,6 +30,18 @@ import { isStaging, stagingRoute, withRibbon } from './staging.js';
 import { OPS_HEALTH_PATH, opsHealth } from './ops-health.js';
 import { serveFont } from './yondr-fonts.js';
 
+/**
+ * Does the browser's If-None-Match name this ETag? Cloudflare turns a strong ETag into a weak one (W/"…") when it
+ * compresses a response, and the browser sends that back, so compare without the W/ (RFC 9110 weak comparison; a list
+ * or * allowed). An exact string match never matched a compressed file: every revalidation downloaded it again.
+ */
+export function etagMatches(header, etag) {
+  if (!header || !etag) return false;
+  const bare = (t) => t.trim().replace(/^W\//, '');
+  return header.split(',').some((t) => t.trim() === '*' || bare(t) === bare(etag));
+}
+
+
 const PAGES = { '/': '/index.html', '/list': '/index.html', '/admin': '/admin.html', '/admin/': '/admin.html', '/closed-preview': '/closed.html', '/admin/send': '/send.html' };
 const PROTECTED = new Set(['/', '/list', '/admin', '/admin/', '/index.html', '/admin.html', '/closed-preview', '/closed.html', '/admin/send', '/send.html', '/yondr-type.css']);
 // The licensed brand fonts (205TF): signed in only, from R2 (handbook 13 "Brand type"); the OFL fonts in public/fonts are not.
@@ -40,7 +52,7 @@ function serveStatic(request, path) {
   if (!f) return null;
   const headers = { 'content-type': f.type, etag: `"${f.etag}"`,
     'cache-control': f.type.startsWith('text/html') ? 'no-cache' : f.type.startsWith('font/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300' };
-  if (request.headers.get('if-none-match') === headers.etag) return new Response(null, { status: 304, headers });
+  if (etagMatches(request.headers.get('if-none-match'), headers.etag)) return new Response(null, { status: 304, headers });
   if (!bytes.has(f.etag)) bytes.set(f.etag, Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0)));
   return new Response(request.method === 'HEAD' ? null : bytes.get(f.etag), { headers });
 }
